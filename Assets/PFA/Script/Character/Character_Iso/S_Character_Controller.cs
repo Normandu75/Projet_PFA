@@ -81,13 +81,26 @@ public class S_Character_Controller : MonoBehaviour
     private S_Animation characterAnimation;
     private S_Procedural_Character_Animation proceduralAnimation;
     private bool gamepadCrouch;
+    private float movementYaw;
 
     public bool UsesProceduralAnimation =>
         proceduralAnimation != null && proceduralAnimation.isActiveAndEnabled;
     public bool IsCrouching { get; private set; }
     public float PlanarSpeed { get; private set; }
     public float TurnTime { get; private set; } = TurnDuration;
-    public float MovementYaw { get; private set; }
+
+    public Vector3 MovementDirection
+    {
+        get
+        {
+            if (!canMove || cam == null)
+                return Vector3.zero;
+
+            Vector3 forward = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
+            Vector3 right = Vector3.Cross(Vector3.up, forward);
+            return right * movementInput.x + forward * movementInput.y;
+        }
+    }
     
     void Awake()
     {
@@ -317,9 +330,7 @@ public class S_Character_Controller : MonoBehaviour
 
         Vector3 recoil = proceduralAnimation.RecoilVelocity;
         bool recoiling = recoil.sqrMagnitude > 0.001f;
-        Vector3 forward = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
-        Vector3 right = Vector3.Cross(Vector3.up, forward);
-        Vector3 direction = right * movementInput.x + forward * movementInput.y;
+        Vector3 direction = MovementDirection;
         bool moving = direction.sqrMagnitude > 0.001f;
         Vector3 planarVelocity = Vector3.zero;
         if (moving && !recoiling)
@@ -349,9 +360,9 @@ public class S_Character_Controller : MonoBehaviour
         float targetYaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
         float currentYaw = rigidBody.rotation.eulerAngles.y;
         float remaining = Mathf.DeltaAngle(currentYaw, targetYaw);
-        bool newTarget = Mathf.Abs(Mathf.DeltaAngle(MovementYaw, targetYaw)) > NewTurnAngle;
+        bool newTarget = Mathf.Abs(Mathf.DeltaAngle(movementYaw, targetYaw)) > NewTurnAngle;
         bool turnFinished = TurnTime >= TurnDuration;
-        MovementYaw = targetYaw;
+        movementYaw = targetYaw;
 
         if ((turnFinished || newTarget) && Mathf.Abs(remaining) > SmallSteeringAngle)
             TurnTime = 0f;
