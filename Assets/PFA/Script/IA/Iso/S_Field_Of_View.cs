@@ -1,21 +1,30 @@
 
-using UnityEngine;
 using System.Collections;
 using System.Collections.Generic;
+using UnityEngine;
 using UnityEngine.InputSystem;
 
+[DefaultExecutionOrder(110)]
 public class S_Field_Of_View : MonoBehaviour
 {
     public static S_Field_Of_View instance;
 
     [Header("Lampe torche")]
-    public float viewRadius = 40f;
+    [Min(0f)] public float viewRadius = 40f;
 
     [Range(0, 360)]
     public float viewAngle;
 
     public Transform viewDirection;
     public bool isActive = true;
+
+    [SerializeField] private Transform viewOrigin;
+    [SerializeField] private Light flashlightLight;
+    [SerializeField] private bool useDedicatedFlashlightInput;
+
+    public Light Flashlight => flashlightLight;
+    public Vector3 ViewOrigin => viewOrigin != null ? viewOrigin.position : transform.position;
+    public float ViewAngle => viewOrigin != null && viewAngle > 0f ? Mathf.Clamp(viewAngle, 1f, 179f) : viewAngle;
 
     public Vector3 ViewDirection =>
         viewDirection != null
@@ -38,7 +47,6 @@ public class S_Field_Of_View : MonoBehaviour
         new HashSet<EnemyAI>();
 
     private Coroutine detectionRoutine;
-    private Light flashlightLight;
     private Transform observer;
 
     private void Awake()
@@ -52,17 +60,18 @@ public class S_Field_Of_View : MonoBehaviour
         S_Control_Ally allyController =
             GetComponentInParent<S_Control_Ally>();
 
-        observer = robotController != null
-            ? robotController.transform
-            : allyController != null
-                ? allyController.transform
-                : transform.root;
+        S_Procedural_Robot_Movement proceduralRobot =
+            GetComponentInParent<S_Procedural_Robot_Movement>();
+        Transform observerRoot = proceduralRobot != null ? proceduralRobot.transform : transform.root;
+        observer = robotController != null ? robotController.transform
+            : allyController != null ? allyController.transform : observerRoot;
 
-        GameObject lightObject =
-            GameObject.Find("FlashLight");
-
-        if (lightObject != null)
-            flashlightLight = lightObject.GetComponent<Light>();
+        if (flashlightLight == null)
+        {
+            GameObject lightObject = GameObject.Find("FlashLight");
+            if (lightObject != null)
+                flashlightLight = lightObject.GetComponent<Light>();
+        }
     }
 
     private void OnEnable()
@@ -90,6 +99,40 @@ public class S_Field_Of_View : MonoBehaviour
         SetFlashlightActive(isActive);
     }
 
+    private void Update()
+    {
+        if (!useDedicatedFlashlightInput)
+            return;
+
+        if ((Keyboard.current != null && Keyboard.current.lKey.wasPressedThisFrame) ||
+            (Gamepad.current != null && Gamepad.current.dpad.up.wasPressedThisFrame))
+        {
+            SetFlashlightActive(!isActive);
+        }
+    }
+
+    private void LateUpdate()
+    {
+        if (viewOrigin == null || flashlightLight == null || flashlightLight.type != LightType.Spot)
+            return;
+
+        Transform axis = viewDirection != null ? viewDirection : transform;
+        flashlightLight.transform.SetPositionAndRotation(ViewOrigin, axis.rotation);
+
+        float range = Mathf.Max(0.01f, viewRadius);
+        float angle = ViewAngle;
+        bool emitting = isActive && viewRadius > 0f && angle > 0f;
+        if (flashlightLight.enabled != emitting)
+            flashlightLight.enabled = emitting;
+        if (!emitting)
+            return;
+
+        if (flashlightLight.range != range)
+            flashlightLight.range = range;
+        if (flashlightLight.spotAngle != angle)
+            flashlightLight.spotAngle = angle;
+    }
+
     private IEnumerator FindTargetsWithDelay()
     {
         while (true)
@@ -104,7 +147,7 @@ public class S_Field_Of_View : MonoBehaviour
 
     private void FindVisibleTargets()
     {
-        if (!isActive)
+        if (!isActive || viewRadius <= 0f || ViewAngle <= 0f)
         {
             ClearDetectedEnemies();
             return;
@@ -115,29 +158,25 @@ public class S_Field_Of_View : MonoBehaviour
         HashSet<EnemyAI> currentlyVisibleEnemies =
             new HashSet<EnemyAI>();
 
-        Collider[] targetsInRange =
-            Physics.OverlapSphere(
-                transform.position,
-                viewRadius,
-                targetMask
-            );
+        Vector3 origin = ViewOrigin;
+        Collider[] targetsInRange = Physics.OverlapSphere(origin, viewRadius, targetMask);
 
+        float halfAngle = ViewAngle * 0.5f;
+        Vector3 forward = ViewDirection;
         foreach (Collider target in targetsInRange)
         {
             Transform targetTransform = target.transform;
 
-            if (!IsInFieldOfView(targetTransform))
+            Vector3 directionToTarget = targetTransform.position - origin;
+            if (Vector3.Angle(forward, directionToTarget) >= halfAngle)
                 continue;
-
-            Vector3 directionToTarget =
-                targetTransform.position - transform.position;
 
             float distanceToTarget =
                 directionToTarget.magnitude;
 
             if (distanceToTarget > 0f &&
                 Physics.Raycast(
-                    transform.position,
+                    origin,
                     directionToTarget / distanceToTarget,
                     distanceToTarget,
                     obstacleMask))
@@ -189,17 +228,6 @@ public class S_Field_Of_View : MonoBehaviour
         visibleTargets.Clear();
     }
 
-    private bool IsInFieldOfView(Transform target)
-    {
-        Vector3 directionToTarget =
-            target.position - transform.position;
-
-        return Vector3.Angle(
-            ViewDirection,
-            directionToTarget
-        ) < viewAngle / 2f;
-    }
-
     private void SetFlashlightActive(bool active)
     {
         isActive = active;
@@ -213,7 +241,7 @@ public class S_Field_Of_View : MonoBehaviour
 
     public void TriggerFlashLight()
     {
-        if (Gamepad.current == null)
+        if (useDedicatedFlashlightInput || Gamepad.current == null)
             return;
 
         if (Gamepad.current.rightStickButton.wasPressedThisFrame)
