@@ -323,8 +323,6 @@ public class S_Camera_Controller : MonoBehaviour
             cameraRotation * rotationSpeed * Time.deltaTime;
 
         orbitAngle += cameraRotationDelta;
-        if (S_Character_Controller.instance != null)
-            S_Character_Controller.instance.AddCameraOrbit(cameraRotationDelta);
 
         // Rotation autour du personnage
         Quaternion orbitRotation =

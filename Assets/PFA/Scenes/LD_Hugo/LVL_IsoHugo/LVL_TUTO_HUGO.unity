@@ -5312,7 +5312,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 243548009200596506, guid: 42a3ac84d712974409a7256def885807, type: 3}
       propertyPath: m_Constraints
-      value: 84
+      value: 116
       objectReference: {fileID: 0}
     - target: {fileID: 2414152876157648358, guid: 42a3ac84d712974409a7256def885807, type: 3}
       propertyPath: m_Name
@@ -5417,10 +5417,6 @@ PrefabInstance:
     - target: {fileID: 8053121967519160956, guid: 42a3ac84d712974409a7256def885807, type: 3}
       propertyPath: crouchSpeed
       value: 0.85
-      objectReference: {fileID: 0}
-    - target: {fileID: 8053121967519160956, guid: 42a3ac84d712974409a7256def885807, type: 3}
-      propertyPath: rotationSpeed
-      value: 540
       objectReference: {fileID: 0}
     m_RemovedComponents:
     - {fileID: 6205391528754783465, guid: 42a3ac84d712974409a7256def885807, type: 3}

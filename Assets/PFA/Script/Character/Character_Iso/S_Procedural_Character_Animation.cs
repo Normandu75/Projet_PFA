@@ -37,9 +37,8 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
     private float aim;
     private float locomotionWeight;
     private float sprintWeight;
-    private float turn;
-    private float lastYaw;
-    private float turnPhase;
+    private float headTurn;
+    private float torsoTurn;
     private float pickupTime = PickupDuration;
     private float cloneTime = CloneGestureDuration;
     private float hitTime = HitDuration;
@@ -52,7 +51,6 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
         movement = GetComponent<S_Character_Controller>();
         grenade = GetComponent<GrenadeThrow>();
         animator = GetComponentInChildren<Animator>();
-        lastYaw = transform.eulerAngles.y;
 
         if (animator == null || animator.avatar == null || !animator.avatar.isValid || !animator.isHuman)
         {
@@ -111,12 +109,14 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
         robot = Mathf.Lerp(robot, robotMode ? 1f : 0f, blend);
         aim = Mathf.Lerp(aim, grenade != null && grenade.IsAiming && !robotMode ? 1f : 0f, blend);
 
-        float yaw = transform.eulerAngles.y;
-        float yawRate = dt > 0f ? Mathf.DeltaAngle(lastYaw, yaw) / dt : 0f;
-        lastYaw = yaw;
-        float targetTurn = robotMode ? 0f : Mathf.Clamp(yawRate / 140f, -1f, 1f);
-        turn = Mathf.Lerp(turn, targetTurn, blend);
-        turnPhase = Mathf.Repeat(turnPhase + Mathf.Abs(yawRate) * dt / 75f, 1f);
+        float time = movement.TurnTime;
+        float remainingYaw = Mathf.DeltaAngle(transform.eulerAngles.y, movement.MovementYaw);
+        float settle = 1f - Mathf.SmoothStep(0f, 1f, (time - 0.30f) /
+            (S_Character_Controller.TurnDuration - 0.30f));
+        float headLead = Mathf.SmoothStep(0f, 1f, (time - 0.035f) / 0.08f);
+        float torsoLead = Mathf.SmoothStep(0f, 1f, (time - 0.09f) / 0.10f);
+        headTurn = Mathf.MoveTowards(headTurn, Mathf.Clamp(remainingYaw, -24f, 24f) * headLead * settle, 720f * dt);
+        torsoTurn = Mathf.MoveTowards(torsoTurn, Mathf.Clamp(remainingYaw, -17f, 17f) * torsoLead * settle, 480f * dt);
 
         float pickup = Gesture(pickupTime, PickupDuration, 0.29f, 0.39f) * (1f - robot);
         float clone = Gesture(cloneTime, CloneGestureDuration, 0.24f, 0.44f) * (1f - robot);
@@ -142,33 +142,29 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
         Vector3 leftTarget = leftFoot != null ? leftFoot.position : transform.position;
         Vector3 rightTarget = rightFoot != null ? rightFoot.position : transform.position;
         float stride = Mathf.Clamp(Vector3.Dot(leftTarget - rightTarget, transform.forward) / 0.6f, -1f, 1f);
-        float pivot = Mathf.Abs(turn) * (1f - Mathf.InverseLerp(0.1f, 0.65f, movement.PlanarSpeed));
-        float step = Mathf.Sin(turnPhase * 2f * Mathf.PI);
         float depth = Mathf.Max(crouch * crouchDepth, pickup * 0.28f);
         Vector3 hipsOffset = -transform.up * (depth + hit * 0.055f)
-            - transform.forward * (depth * 0.31f + hit * 0.12f)
-            + transform.right * (step * pivot * 0.045f);
+            - transform.forward * (depth * 0.31f + hit * 0.12f);
         hips.position += hipsOffset;
 
-        Vector3 up = transform.up;
         Vector3 forward = transform.forward;
         // En marche et en course, les clips pilotent les appuis.
-        float weight = Mathf.Clamp01(crouch + pickup + hit + pivot);
+        float weight = Mathf.Clamp01(crouch + pickup + hit);
         SolveLimb(HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot,
-            leftTarget + up * (Mathf.Max(0f, step) * pivot * 0.10f), forward, weight);
+            leftTarget, forward, weight);
         SolveLimb(HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot,
-            rightTarget + up * (Mathf.Max(0f, -step) * pivot * 0.10f), forward, weight);
+            rightTarget, forward, weight);
         return stride;
     }
 
     private void ApplyTorso(float move, float sprint, float pickup, float clone, float hit)
     {
         float bend = 17f * crouch + 26f * pickup + 4f * move + 7f * sprint - 18f * hit;
-        float twist = -18f * turn + 8f * aim - 8f * pickup + 9f * clone;
-        RotateBone(HumanBodyBones.Spine, bend, twist * 0.4f, -turn * 5f);
-        RotateBone(HumanBodyBones.Chest, bend * 0.55f + 6f * robot, twist * 0.6f, -turn * 4f);
+        float twist = torsoTurn + 8f * aim - 8f * pickup + 9f * clone;
+        RotateBone(HumanBodyBones.Spine, bend, twist * 0.4f, 0f);
+        RotateBone(HumanBodyBones.Chest, bend * 0.55f + 6f * robot, twist * 0.6f, 0f);
         RotateBone(HumanBodyBones.Head, 15f * robot + 17f * clone + 12f * pickup - 5f * hit,
-            23f * turn - 8f * aim, 0f);
+            headTurn - torsoTurn - 8f * aim, 0f);
     }
 
     private void ApplyArms(float stride, float move, float pickup, float clone, float hit)

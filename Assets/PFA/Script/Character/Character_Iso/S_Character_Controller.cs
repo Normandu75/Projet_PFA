@@ -5,6 +5,11 @@ using System.Collections.Generic;
 [RequireComponent(typeof(Rigidbody))]
 public class S_Character_Controller : MonoBehaviour
 {
+    public const float TurnDuration = 0.40f;
+    private const float LegTurnDelay = 0.16f;
+    private const float SmallSteeringAngle = 4f;
+    private const float NewTurnAngle = 35f;
+
     [System.Serializable]
     public class LayerDetectionEntry
     {
@@ -75,14 +80,14 @@ public class S_Character_Controller : MonoBehaviour
     private int allyLayer = -1;
     private S_Animation characterAnimation;
     private S_Procedural_Character_Animation proceduralAnimation;
-    private Vector3 planarVelocity;
-    private float pendingOrbit;
     private bool gamepadCrouch;
 
     public bool UsesProceduralAnimation =>
         proceduralAnimation != null && proceduralAnimation.isActiveAndEnabled;
     public bool IsCrouching { get; private set; }
     public float PlanarSpeed { get; private set; }
+    public float TurnTime { get; private set; } = TurnDuration;
+    public float MovementYaw { get; private set; }
     
     void Awake()
     {
@@ -202,11 +207,6 @@ public class S_Character_Controller : MonoBehaviour
         IsCrouching = gamepadCrouch || (keyboard != null && keyboard.leftCtrlKey.isPressed);
     }
 
-    public void AddCameraOrbit(float degrees)
-    {
-        if (UsesProceduralAnimation && canMove && movementInput.sqrMagnitude < 0.001f)
-            pendingOrbit += degrees;
-    }
     private Vector2 ReadMovementInput()
     {
         Vector2 keyboardInput = Vector2.zero;
@@ -307,12 +307,10 @@ public class S_Character_Controller : MonoBehaviour
     private void MoveProcedurally()
     {
         float dt = Time.fixedDeltaTime;
-        float orbit = pendingOrbit;
-        pendingOrbit = 0f;
         if (!canMove || cam == null)
         {
-            planarVelocity = Vector3.zero;
             PlanarSpeed = 0f;
+            TurnTime = TurnDuration;
             SetPlanarVelocity(Vector3.zero);
             return;
         }
@@ -323,22 +321,17 @@ public class S_Character_Controller : MonoBehaviour
         Vector3 right = Vector3.Cross(Vector3.up, forward);
         Vector3 direction = right * movementInput.x + forward * movementInput.y;
         bool moving = direction.sqrMagnitude > 0.001f;
-        if (!moving || recoiling)
+        Vector3 planarVelocity = Vector3.zero;
+        if (moving && !recoiling)
         {
-            planarVelocity = Vector3.zero;
+            float targetSpeed = direction.magnitude * speed;
+            float rate = PlanarSpeed < targetSpeed ? acceleration : deceleration;
+            planarVelocity = direction.normalized * Mathf.MoveTowards(PlanarSpeed, targetSpeed, rate * dt);
+            TurnTowardsMovement(direction, dt);
         }
         else
         {
-            float rate = planarVelocity.sqrMagnitude < speed * speed ? acceleration : deceleration;
-            planarVelocity = Vector3.MoveTowards(planarVelocity, direction * speed, rate * dt);
-        }
-
-        if (!recoiling && (moving || orbit != 0f))
-        {
-            Quaternion rotation = moving
-                ? Quaternion.LookRotation(direction, Vector3.up)
-                : Quaternion.AngleAxis(orbit, Vector3.up) * rigidBody.rotation;
-            rigidBody.MoveRotation(Quaternion.RotateTowards(rigidBody.rotation, rotation, rotationSpeed * dt));
+            TurnTime = TurnDuration;
         }
 
         if (recoiling && rigidBody.SweepTest(recoil.normalized, out RaycastHit hit,
@@ -350,6 +343,32 @@ public class S_Character_Controller : MonoBehaviour
         PlanarSpeed = planarVelocity.magnitude;
         SetPlanarVelocity(planarVelocity + (recoiling ? recoil : Vector3.zero));
     }
+
+    private void TurnTowardsMovement(Vector3 direction, float dt)
+    {
+        float targetYaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
+        float currentYaw = rigidBody.rotation.eulerAngles.y;
+        float remaining = Mathf.DeltaAngle(currentYaw, targetYaw);
+        bool newTarget = Mathf.Abs(Mathf.DeltaAngle(MovementYaw, targetYaw)) > NewTurnAngle;
+        bool turnFinished = TurnTime >= TurnDuration;
+        MovementYaw = targetYaw;
+
+        if ((turnFinished || newTarget) && Mathf.Abs(remaining) > SmallSteeringAngle)
+            TurnTime = 0f;
+
+        float previous = LegTurnProgress(TurnTime);
+        TurnTime = Mathf.Min(TurnTime + dt, TurnDuration);
+        float next = LegTurnProgress(TurnTime);
+        // Avance sur la courbe depuis l'orientation réelle, même si le cap change en cours de virage.
+        float fraction = previous >= 1f || TurnTime >= TurnDuration
+            ? 1f
+            : (next - previous) / (1f - previous);
+        if (fraction > 0f && remaining != 0f)
+            rigidBody.MoveRotation(Quaternion.Euler(0f, currentYaw + remaining * fraction, 0f));
+    }
+
+    private static float LegTurnProgress(float time) =>
+        Mathf.SmoothStep(0f, 1f, (time - LegTurnDelay) / (TurnDuration - LegTurnDelay));
 
     private void SetPlanarVelocity(Vector3 velocity)
     {
