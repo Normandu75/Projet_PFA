@@ -6,7 +6,7 @@ using System.Collections.Generic;
 public class S_Character_Controller : MonoBehaviour
 {
     public const float TurnDuration = 0.40f;
-    private const float LegTurnDelay = 0.16f;
+    private const float LegTurnDelay = 0.085f;
     private const float SmallSteeringAngle = 4f;
     private const float NewTurnAngle = 35f;
 
@@ -40,7 +40,7 @@ public class S_Character_Controller : MonoBehaviour
 
     public float walkSpeed = 6f;
     public float runSpeed = 12f;
-    [SerializeField, Min(0.1f)] private float crouchSpeed = 0.85f;
+    [SerializeField, Min(0.1f)] private float crouchSpeed = 0.935f;
     [SerializeField, Min(0.1f)] private float acceleration = 12f;
     [SerializeField, Min(0.1f)] private float deceleration = 16f;
 
@@ -371,8 +371,8 @@ public class S_Character_Controller : MonoBehaviour
         TurnTime = Mathf.Min(TurnTime + dt, TurnDuration);
         float next = LegTurnProgress(TurnTime);
         // Avance sur la courbe depuis l'orientation réelle, même si le cap change en cours de virage.
-        float fraction = previous >= 1f || TurnTime >= TurnDuration
-            ? 1f
+        float fraction = previous >= 1f
+            ? 1f - Mathf.Exp(-28f * dt)
             : (next - previous) / (1f - previous);
         if (fraction > 0f && remaining != 0f)
             rigidBody.MoveRotation(Quaternion.Euler(0f, currentYaw + remaining * fraction, 0f));

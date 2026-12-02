@@ -39,7 +39,9 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
     private float locomotionWeight;
     private float sprintWeight;
     private float headTurn;
+    private float headTurnVelocity;
     private float torsoTurn;
+    private float torsoTurnVelocity;
     private float pickupTime = PickupDuration;
     private float cloneTime = CloneGestureDuration;
     private float hitTime = HitDuration;
@@ -116,10 +118,15 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
         float remainingYaw = lookingAhead ? Vector3.SignedAngle(transform.forward, direction, transform.up) : 0f;
         float settle = 1f - Mathf.SmoothStep(0f, 1f, (time - 0.30f) /
             (S_Character_Controller.TurnDuration - 0.30f));
-        float torsoLead = Mathf.SmoothStep(0f, 1f, (time - 0.09f) / 0.10f);
+        float torsoLead = Mathf.SmoothStep(0f, 1f, (time - 0.045f) / 0.12f);
         // Le regard suit le stick même avant le prochain pas physique et se recentre à mesure que le corps s'aligne.
-        headTurn = Mathf.MoveTowards(headTurn, Mathf.Clamp(remainingYaw, -MaxLookYaw, MaxLookYaw), 620f * dt);
-        torsoTurn = Mathf.MoveTowards(torsoTurn, Mathf.Clamp(remainingYaw, -17f, 17f) * torsoLead * settle, 480f * dt);
+        if (dt > 0f)
+        {
+            float lookTarget = Mathf.Clamp(remainingYaw, -MaxLookYaw, MaxLookYaw);
+            float torsoTarget = Mathf.Clamp(remainingYaw, -17f, 17f) * torsoLead * settle;
+            headTurn = Mathf.SmoothDamp(headTurn, lookTarget, ref headTurnVelocity, 0.045f, Mathf.Infinity, dt);
+            torsoTurn = Mathf.SmoothDamp(torsoTurn, torsoTarget, ref torsoTurnVelocity, 0.055f, Mathf.Infinity, dt);
+        }
 
         float pickup = Gesture(pickupTime, PickupDuration, 0.29f, 0.39f) * (1f - robot);
         float clone = Gesture(cloneTime, CloneGestureDuration, 0.24f, 0.44f) * (1f - robot);
@@ -167,7 +174,7 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
         RotateBone(HumanBodyBones.Spine, bend, twist * 0.4f, 0f);
         RotateBone(HumanBodyBones.Chest, bend * 0.55f + 6f * robot, twist * 0.6f, 0f);
         float lookYaw = headTurn - torsoTurn;
-        float neckYaw = Bone(HumanBodyBones.Neck) != null ? lookYaw * 0.35f : 0f;
+        float neckYaw = Bone(HumanBodyBones.Neck) != null ? lookYaw * 0.42f : 0f;
         RotateBone(HumanBodyBones.Neck, 0f, neckYaw, 0f);
         RotateBone(HumanBodyBones.Head, 15f * robot + 17f * clone + 12f * pickup - 5f * hit,
             lookYaw - neckYaw - 8f * aim, 0f);
