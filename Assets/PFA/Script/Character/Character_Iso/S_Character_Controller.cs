@@ -76,7 +76,6 @@ public class S_Character_Controller : MonoBehaviour
     private S_Animation characterAnimation;
     private S_Procedural_Character_Animation proceduralAnimation;
     private Vector3 planarVelocity;
-    private Vector3 previousPhysicsPosition;
     private float pendingOrbit;
     private bool gamepadCrouch;
 
@@ -107,7 +106,6 @@ public class S_Character_Controller : MonoBehaviour
         target = GameObject.Find("See_Thrg_Wall");
         characterAnimation = GetComponentInChildren<S_Animation>(true);
         proceduralAnimation = GetComponent<S_Procedural_Character_Animation>();
-        previousPhysicsPosition = rigidBody.position;
     }
 
     void Start()
@@ -138,9 +136,10 @@ public class S_Character_Controller : MonoBehaviour
 
         if (UsesProceduralAnimation)
         {
-            string gait = PlanarSpeed < 0.12f ? "Idle" :
+            bool stopped = !canMove || movementInput == Vector2.zero || PlanarSpeed < 0.12f;
+            string gait = stopped ? "Idle" :
                 PlanarSpeed > (walkSpeed + runSpeed) * 0.5f ? "Run" : "Walking";
-            characterAnimation.ChangeAnim(gait, 0.18f, fixedTime: true);
+            characterAnimation.ChangeAnim(gait, stopped ? 0.10f : 0.18f, fixedTime: true);
             return;
         }
 
@@ -308,48 +307,54 @@ public class S_Character_Controller : MonoBehaviour
     private void MoveProcedurally()
     {
         float dt = Time.fixedDeltaTime;
-        Vector3 position = rigidBody.position;
-        Vector3 travel = Vector3.ProjectOnPlane(position - previousPhysicsPosition, Vector3.up);
-        previousPhysicsPosition = position;
-        Vector3 recoil = proceduralAnimation.RecoilVelocity;
-        bool recoiling = recoil.sqrMagnitude > 0.001f;
-        PlanarSpeed = canMove && !recoiling ? Mathf.Min(travel.magnitude / dt, runSpeed) : 0f;
-
         float orbit = pendingOrbit;
         pendingOrbit = 0f;
         if (!canMove || cam == null)
         {
             planarVelocity = Vector3.zero;
+            PlanarSpeed = 0f;
+            SetPlanarVelocity(Vector3.zero);
             return;
         }
 
+        Vector3 recoil = proceduralAnimation.RecoilVelocity;
+        bool recoiling = recoil.sqrMagnitude > 0.001f;
         Vector3 forward = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
         Vector3 right = Vector3.Cross(Vector3.up, forward);
         Vector3 direction = right * movementInput.x + forward * movementInput.y;
         bool moving = direction.sqrMagnitude > 0.001f;
-        if (recoiling)
+        if (!moving || recoiling)
         {
             planarVelocity = Vector3.zero;
         }
         else
         {
-            float rate = moving && planarVelocity.sqrMagnitude < speed * speed ? acceleration : deceleration;
+            float rate = planarVelocity.sqrMagnitude < speed * speed ? acceleration : deceleration;
             planarVelocity = Vector3.MoveTowards(planarVelocity, direction * speed, rate * dt);
+        }
+
+        if (!recoiling && (moving || orbit != 0f))
+        {
             Quaternion rotation = moving
                 ? Quaternion.LookRotation(direction, Vector3.up)
                 : Quaternion.AngleAxis(orbit, Vector3.up) * rigidBody.rotation;
             rigidBody.MoveRotation(Quaternion.RotateTowards(rigidBody.rotation, rotation, rotationSpeed * dt));
         }
 
-        Vector3 step = (planarVelocity + recoil) * dt;
-        if (recoiling && rigidBody.SweepTest(step.normalized, out RaycastHit hit,
-                step.magnitude + 0.015f, QueryTriggerInteraction.Ignore))
+        if (recoiling && rigidBody.SweepTest(recoil.normalized, out RaycastHit hit,
+                recoil.magnitude * dt + 0.015f, QueryTriggerInteraction.Ignore))
         {
-            step = step.normalized * Mathf.Max(0f, hit.distance - 0.015f);
+            recoil = recoil.normalized * Mathf.Max(0f, hit.distance - 0.015f) / dt;
         }
 
-        if (step.sqrMagnitude > 0f)
-            rigidBody.MovePosition(position + step);
+        PlanarSpeed = planarVelocity.magnitude;
+        SetPlanarVelocity(planarVelocity + (recoiling ? recoil : Vector3.zero));
+    }
+
+    private void SetPlanarVelocity(Vector3 velocity)
+    {
+        velocity.y = rigidBody.linearVelocity.y;
+        rigidBody.linearVelocity = velocity;
     }
     public void SeeThroughWalls()
     {

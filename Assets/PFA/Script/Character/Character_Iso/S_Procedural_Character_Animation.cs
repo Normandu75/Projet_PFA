@@ -35,6 +35,8 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
     private float crouch;
     private float robot;
     private float aim;
+    private float locomotionWeight;
+    private float sprintWeight;
     private float turn;
     private float lastYaw;
     private float turnPhase;
@@ -119,19 +121,21 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
         float pickup = Gesture(pickupTime, PickupDuration, 0.29f, 0.39f) * (1f - robot);
         float clone = Gesture(cloneTime, CloneGestureDuration, 0.24f, 0.44f) * (1f - robot);
         float hit = Gesture(hitTime, HitDuration, 0.065f, 0.095f);
-        float move = Mathf.InverseLerp(0.12f, movement.walkSpeed, movement.PlanarSpeed);
         float sprint = Mathf.InverseLerp(movement.walkSpeed, movement.runSpeed, movement.PlanarSpeed);
+        locomotionWeight = Mathf.Lerp(locomotionWeight,
+            Mathf.InverseLerp(0.12f, movement.walkSpeed, movement.PlanarSpeed), blend);
+        sprintWeight = Mathf.Lerp(sprintWeight, sprint, blend);
         float clipSpeed = movement.PlanarSpeed < 0.12f ? 1f :
             Mathf.Clamp(movement.PlanarSpeed / Mathf.Lerp(1.95f, 3f, sprint), 0.45f, 1.45f);
         animator.speed = Mathf.Lerp(animator.speed, clipSpeed, blend);
 
         SaveBasePose();
-        float stride = ApplyLowerBody(move, sprint, pickup, hit);
-        ApplyTorso(move, sprint, pickup, clone, hit);
-        ApplyArms(stride, move, pickup, clone, hit);
+        float stride = ApplyLowerBody(pickup, hit);
+        ApplyTorso(locomotionWeight, sprintWeight, pickup, clone, hit);
+        ApplyArms(stride, locomotionWeight, pickup, clone, hit);
     }
 
-    private float ApplyLowerBody(float move, float sprint, float pickup, float hit)
+    private float ApplyLowerBody(float pickup, float hit)
     {
         Transform leftFoot = Bone(HumanBodyBones.LeftFoot);
         Transform rightFoot = Bone(HumanBodyBones.RightFoot);
@@ -141,15 +145,15 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
         float pivot = Mathf.Abs(turn) * (1f - Mathf.InverseLerp(0.1f, 0.65f, movement.PlanarSpeed));
         float step = Mathf.Sin(turnPhase * 2f * Mathf.PI);
         float depth = Mathf.Max(crouch * crouchDepth, pickup * 0.28f);
-        float compression = move * (1f - Mathf.Abs(stride)) * Mathf.Lerp(0.025f, 0.05f, sprint);
-        Vector3 hipsOffset = -transform.up * (depth + hit * 0.055f + compression)
+        Vector3 hipsOffset = -transform.up * (depth + hit * 0.055f)
             - transform.forward * (depth * 0.31f + hit * 0.12f)
             + transform.right * (step * pivot * 0.045f);
         hips.position += hipsOffset;
 
         Vector3 up = transform.up;
         Vector3 forward = transform.forward;
-        float weight = Mathf.Clamp01(move + crouch + pickup + hit + pivot);
+        // En marche et en course, les clips pilotent les appuis.
+        float weight = Mathf.Clamp01(crouch + pickup + hit + pivot);
         SolveLimb(HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot,
             leftTarget + up * (Mathf.Max(0f, step) * pivot * 0.10f), forward, weight);
         SolveLimb(HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot,
