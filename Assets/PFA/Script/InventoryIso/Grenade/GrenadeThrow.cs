@@ -31,6 +31,9 @@ public class GrenadeThrow : MonoBehaviour
     private float currentThrowForce;
     private bool isAiming = false;
 
+    public bool IsAiming => isActiveAndEnabled && isAiming;
+    public Vector3 AimDirection => throwPoint != null ? throwPoint.forward : transform.forward;
+
     // =========================================================
     // UNITY
     // =========================================================

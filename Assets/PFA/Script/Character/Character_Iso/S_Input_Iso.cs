@@ -18,9 +18,11 @@ public class S_Input_Iso : MonoBehaviour
 
     void FixedUpdate()
     {
-        if (S_Camera_Controller.instance == null || !S_Camera_Controller.instance.robotMode)
+        S_Character_Controller controller = S_Character_Controller.instance;
+        if (controller != null && !controller.UsesProceduralAnimation &&
+            (S_Camera_Controller.instance == null || !S_Camera_Controller.instance.robotMode))
         {
-            S_Character_Controller.instance.Movement();
+            controller.Movement();
         }
     }
 

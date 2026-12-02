@@ -42,6 +42,7 @@ public class PlayerHealth : MonoBehaviour
 
     public void TakeDamage(float amount)
     {
+        float previousHealth = currentHealth;
         currentHealth -= amount;
 
         currentHealth = Mathf.Clamp(
@@ -49,6 +50,9 @@ public class PlayerHealth : MonoBehaviour
             0f,
             maxHealth
         );
+
+        if (currentHealth < previousHealth)
+            GetComponentInParent<S_Procedural_Character_Animation>()?.PlayHit();
 
         UpdateUI();
     }

@@ -14,12 +14,15 @@ public class S_Animation : MonoBehaviour
         anim = GetComponentInChildren<Animator>();
     } 
 
-    public void ChangeAnim(string animation, float crossfade = 0.2f)
+    public void ChangeAnim(string animation, float crossfade = 0.2f, bool fixedTime = false)
     {
-        if (currentAnim != animation)
-        {
-            currentAnim = animation;
+        if (anim == null || currentAnim == animation)
+            return;
+
+        currentAnim = animation;
+        if (fixedTime)
+            anim.CrossFadeInFixedTime("Base Layer." + animation, crossfade, 0);
+        else
             anim.CrossFade(animation, crossfade);
-        }
     }
 }

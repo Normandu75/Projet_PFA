@@ -5312,7 +5312,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 243548009200596506, guid: 42a3ac84d712974409a7256def885807, type: 3}
       propertyPath: m_Constraints
-      value: 116
+      value: 84
       objectReference: {fileID: 0}
     - target: {fileID: 2414152876157648358, guid: 42a3ac84d712974409a7256def885807, type: 3}
       propertyPath: m_Name
@@ -5392,15 +5392,15 @@ PrefabInstance:
       objectReference: {fileID: 1126117379}
     - target: {fileID: 8053121967519160956, guid: 42a3ac84d712974409a7256def885807, type: 3}
       propertyPath: speed
-      value: 1
+      value: 2.25
       objectReference: {fileID: 0}
     - target: {fileID: 8053121967519160956, guid: 42a3ac84d712974409a7256def885807, type: 3}
       propertyPath: runSpeed
-      value: 3.15
+      value: 4.25
       objectReference: {fileID: 0}
     - target: {fileID: 8053121967519160956, guid: 42a3ac84d712974409a7256def885807, type: 3}
       propertyPath: walkSpeed
-      value: 1
+      value: 2.25
       objectReference: {fileID: 0}
     - target: {fileID: 8053121967519160956, guid: 42a3ac84d712974409a7256def885807, type: 3}
       propertyPath: detectionRadius
@@ -5409,6 +5409,18 @@ PrefabInstance:
     - target: {fileID: 8312783471570707224, guid: 42a3ac84d712974409a7256def885807, type: 3}
       propertyPath: targetZoom
       value: 8.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 243548009200596506, guid: 42a3ac84d712974409a7256def885807, type: 3}
+      propertyPath: m_Interpolate
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 8053121967519160956, guid: 42a3ac84d712974409a7256def885807, type: 3}
+      propertyPath: crouchSpeed
+      value: 0.85
+      objectReference: {fileID: 0}
+    - target: {fileID: 8053121967519160956, guid: 42a3ac84d712974409a7256def885807, type: 3}
+      propertyPath: rotationSpeed
+      value: 540
       objectReference: {fileID: 0}
     m_RemovedComponents:
     - {fileID: 6205391528754783465, guid: 42a3ac84d712974409a7256def885807, type: 3}
@@ -5426,6 +5438,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 2414152876157648358, guid: 42a3ac84d712974409a7256def885807, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1126117390}
+    - targetCorrespondingSourceObject: {fileID: 2414152876157648358, guid: 42a3ac84d712974409a7256def885807, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1126117391}
   m_SourcePrefab: {fileID: 100100000, guid: 42a3ac84d712974409a7256def885807, type: 3}
 --- !u!1 &390180992 stripped
 GameObject:
@@ -15527,6 +15542,20 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 1.0000002, y: 2, z: 1.0000002}
   m_Center: {x: 0.00000023841858, y: 0, z: 0}
+--- !u!114 &1126117391
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1126117377}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ce14bcee60fb42b78b7df4ecf865f03a, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::S_Procedural_Character_Animation
+  crouchDepth: 0.37
+  poseResponse: 11
 --- !u!1 &1130541610 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 035940c9657b8f249a10f439952809a3, type: 3}

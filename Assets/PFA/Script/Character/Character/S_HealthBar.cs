@@ -33,7 +33,10 @@ public class S_HealthBar : MonoBehaviour
 
     public void TakeDamage(int damage) // Perds en appuyant sur R la vie.
     {
+        int previousHealth = currentHealth;
         currentHealth -= damage;
+        if (Mathf.Max(0, currentHealth) < previousHealth)
+            GetComponent<S_Procedural_Character_Animation>()?.PlayHit();
 
         if (currentHealth < 0)
         {
