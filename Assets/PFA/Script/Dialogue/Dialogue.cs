@@ -6,72 +6,114 @@ using UnityEngine.InputSystem;
 public class Dialogue : MonoBehaviour
 {
     public TextMeshProUGUI textComponent;
-    public string[] lines;         //L'ensemble des lignes de dialogue
+    public DialogueSequence[] dialogues;         //L'ensemble des lignes de dialogue
     public float textSpeed;         //Vitesse d'affichage du texte
-    public string[] speakers;      //L'ensemble des personnages qui parlent
 
     public Color character1Color = Color.blue;
     public Color character2Color = Color.orange; 
 
     private int index;          //Index de la ligne de dialogue actuelle
+    private DialogueSequence currentDialogue;
+    private bool isTyping;
 
-    void Start()    
-    {
-        textComponent.text = string.Empty;
-        StartDialogue();
-    }
+    private float previousTimeScale; // Variable pour gérer la pause
+
 
     void Update()       //Vérifie si le joueur a cliqué pour passer à la ligne suivante
     {
         if (Input.GetMouseButtonDown(0) || Gamepad.current.buttonSouth.wasPressedThisFrame)
         {
-            if (textComponent.text == GetColoredLine())
-            {
-                NextLine();
-            }
-            else
+            if (currentDialogue == null)
+                return;
+
+            if (isTyping)
             {
                 StopAllCoroutines();
                 textComponent.text = GetColoredLine();
+                isTyping = false;
+            }
+            else
+            {
+                NextLine();
             }
         }
     }
 
-    void StartDialogue()     //Démarre le dialogue
-    {        
+    public void PlayDialogue(int dialogueIndex)
+
+    {
+        if (dialogueIndex < 0 || dialogueIndex >= dialogues.Length)
+        
+           return;
+
+        currentDialogue = dialogues[dialogueIndex];
+
+        if (currentDialogue.lines.Length == 0||
+            currentDialogue.speakers.Length != currentDialogue.lines.Length)
+
+        {
+            currentDialogue = null;
+            return;
+        }
+
+
+
+        StopAllCoroutines();
+
+        previousTimeScale = Time.timeScale;
+
+        Time.timeScale = 0f;
+
+        gameObject.SetActive(true);
+
         index = 0;
+        textComponent.text = string.Empty;
+
         StartCoroutine(TypeLine());
     }
 
     string GetColoredLine()     //Affiche la ligne de dialogue actuelle avec la couleur appropriée pour le personnage qui parle
     {
-        string colorHex = ColorUtility.ToHtmlStringRGB(speakers[index] == "Character1" ? character1Color : character2Color);
+        string colorHex = ColorUtility.ToHtmlStringRGB(
+            currentDialogue.speakers[index] == "Character1" ? character1Color : character2Color);
 
         return "<color=#" + colorHex + ">" +
-            lines[index] +
+            currentDialogue.lines[index] +
             "</color>";
     }
 
     IEnumerator TypeLine()   //Affiche le texte caractère par caractère
     {
-        string coloredLine = GetColoredLine();
+        isTyping = true;
 
-        textComponent.text = string.Empty;
+        string colorHex = ColorUtility.ToHtmlStringRGB(
+            currentDialogue.speakers[index] == "Personnage1"
+            ? character1Color
+            : character2Color
+        );
 
-        textComponent.color = speakers[index] == "Character1" ? character1Color : character2Color;
+        textComponent.text = "<color=#" + colorHex + ">";
 
-        foreach (char c in lines[index].ToCharArray())
+        foreach (char c in currentDialogue.lines[index].ToCharArray())
         {
             textComponent.text += c;
-            yield return new WaitForSeconds(textSpeed);
+
+            // Continue même lorsque le jeu est en pause
+            yield return new WaitForSecondsRealtime(textSpeed);
         }
 
-        textComponent.text = coloredLine; 
+        textComponent.text += "</color>";
+
+        isTyping = false;
+
     }
 
     void NextLine()    //Passe à la ligne suivante du dialogue
     {
-        if (index < lines.Length - 1)
+        if (currentDialogue == null)
+            return;
+
+        if (index < currentDialogue.lines.Length - 1)
         {
             index++;
             textComponent.text = string.Empty;
@@ -80,7 +122,17 @@ public class Dialogue : MonoBehaviour
         else
         {
             textComponent.text = string.Empty;
+            currentDialogue = null;
+
+            Time.timeScale = previousTimeScale; // Désactive la pause
             gameObject.SetActive(false);
         }
     }
+}
+
+[System.Serializable]
+public class DialogueSequence
+{
+    public string[] lines;
+    public string[] speakers;
 }
