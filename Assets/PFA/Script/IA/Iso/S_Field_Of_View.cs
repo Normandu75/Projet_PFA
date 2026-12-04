@@ -27,6 +27,10 @@ public class S_Field_Of_View : MonoBehaviour
     public Light Flashlight => flashlightLight;
     public Vector3 ViewOrigin => viewOrigin != null ? viewOrigin.position : transform.position;
     public float ViewAngle => viewOrigin != null && viewAngle > 0f ? Mathf.Clamp(viewAngle, 1f, 179f) : viewAngle;
+    public float BeamAngle => viewOrigin != null && flashlightAngle > 0f
+        ? Mathf.Clamp(flashlightAngle, 1f, 179f) : ViewAngle;
+    public bool IsEmitting => isActiveAndEnabled && isActive && viewRadius > 0f && BeamAngle > 0f &&
+        (flashlightLight == null || flashlightLight.isActiveAndEnabled);
 
     public Vector3 ViewDirection =>
         viewDirection != null
@@ -45,29 +49,13 @@ public class S_Field_Of_View : MonoBehaviour
     public List<Transform> visibleTargets =
         new List<Transform>();
 
-    private readonly HashSet<EnemyAI> _visibleEnemies =
-        new HashSet<EnemyAI>();
+    private readonly HashSet<EnemyAI> _visibleEnemies = new HashSet<EnemyAI>();
+    private readonly HashSet<EnemyAI> _illuminatedEnemies = new HashSet<EnemyAI>();
 
     private Coroutine detectionRoutine;
-    private Transform observer;
 
     private void Awake()
     {
-        if (instance == null)
-            instance = this;
-
-        S_Robot_Controller robotController =
-            GetComponentInParent<S_Robot_Controller>();
-
-        S_Control_Ally allyController =
-            GetComponentInParent<S_Control_Ally>();
-
-        S_Procedural_Robot_Movement proceduralRobot =
-            GetComponentInParent<S_Procedural_Robot_Movement>();
-        Transform observerRoot = proceduralRobot != null ? proceduralRobot.transform : transform.root;
-        observer = robotController != null ? robotController.transform
-            : allyController != null ? allyController.transform : observerRoot;
-
         if (flashlightLight == null)
         {
             GameObject lightObject = GameObject.Find("FlashLight");
@@ -78,6 +66,9 @@ public class S_Field_Of_View : MonoBehaviour
 
     private void OnEnable()
     {
+        if (instance == null)
+            instance = this;
+
         detectionRoutine =
             StartCoroutine(FindTargetsWithDelay());
     }
@@ -122,7 +113,7 @@ public class S_Field_Of_View : MonoBehaviour
         flashlightLight.transform.SetPositionAndRotation(ViewOrigin, axis.rotation);
 
         float range = Mathf.Max(0.01f, viewRadius);
-        float angle = flashlightAngle > 0f ? Mathf.Clamp(flashlightAngle, 1f, 179f) : ViewAngle;
+        float angle = BeamAngle;
         bool emitting = isActive && viewRadius > 0f && angle > 0f;
         if (flashlightLight.enabled != emitting)
             flashlightLight.enabled = emitting;
@@ -149,7 +140,7 @@ public class S_Field_Of_View : MonoBehaviour
 
     private void FindVisibleTargets()
     {
-        if (!isActive || viewRadius <= 0f || ViewAngle <= 0f)
+        if (!IsEmitting)
         {
             ClearDetectedEnemies();
             return;
@@ -157,65 +148,56 @@ public class S_Field_Of_View : MonoBehaviour
 
         visibleTargets.Clear();
 
-        HashSet<EnemyAI> currentlyVisibleEnemies =
-            new HashSet<EnemyAI>();
-
+        _illuminatedEnemies.Clear();
         Vector3 origin = ViewOrigin;
-        Collider[] targetsInRange = Physics.OverlapSphere(origin, viewRadius, targetMask);
-
-        float halfAngle = ViewAngle * 0.5f;
-        Vector3 forward = ViewDirection;
+        // Le détecteur du prefab Enemy est un collider trigger.
+        Collider[] targetsInRange = Physics.OverlapSphere(origin, viewRadius, targetMask, QueryTriggerInteraction.Collide);
+        float coneDot = Mathf.Cos(BeamAngle * 0.5f * Mathf.Deg2Rad);
         foreach (Collider target in targetsInRange)
         {
-            Transform targetTransform = target.transform;
-
-            Vector3 directionToTarget = targetTransform.position - origin;
-            if (Vector3.Angle(forward, directionToTarget) >= halfAngle)
-                continue;
-
-            float distanceToTarget =
-                directionToTarget.magnitude;
-
-            if (distanceToTarget > 0f &&
-                Physics.Raycast(
-                    origin,
-                    directionToTarget / distanceToTarget,
-                    distanceToTarget,
-                    obstacleMask))
+            Bounds bounds = target.bounds;
+            if (!IsPointLit(bounds.center, origin, coneDot) &&
+                !IsPointLit(bounds.center + Vector3.up * (bounds.extents.y * 0.75f), origin, coneDot))
             {
                 continue;
             }
 
-            if (!visibleTargets.Contains(targetTransform))
-                visibleTargets.Add(targetTransform);
+            if (!visibleTargets.Contains(target.transform))
+                visibleTargets.Add(target.transform);
 
-            EnemyAI enemy =
-                targetTransform.GetComponentInParent<EnemyAI>();
-
+            EnemyAI enemy = target.GetComponentInParent<EnemyAI>();
             if (enemy != null)
-                currentlyVisibleEnemies.Add(enemy);
+                _illuminatedEnemies.Add(enemy);
         }
 
-        foreach (EnemyAI enemy in currentlyVisibleEnemies)
+        foreach (EnemyAI enemy in _illuminatedEnemies)
         {
-            if (enemy != null &&
-                !_visibleEnemies.Contains(enemy))
-            {
-                enemy.SetObservedBy(observer, true);
-            }
+            if (!_visibleEnemies.Contains(enemy))
+                enemy.SetObservedBy(this, true);
         }
 
         foreach (EnemyAI enemy in _visibleEnemies)
         {
-            if (enemy != null &&
-                !currentlyVisibleEnemies.Contains(enemy))
-            {
-                enemy.SetObservedBy(observer, false);
-            }
+            if (enemy != null && !_illuminatedEnemies.Contains(enemy))
+                enemy.SetObservedBy(this, false);
         }
 
         _visibleEnemies.Clear();
-        _visibleEnemies.UnionWith(currentlyVisibleEnemies);
+        _visibleEnemies.UnionWith(_illuminatedEnemies);
+    }
+
+    private bool IsPointLit(Vector3 point, Vector3 origin, float coneDot)
+    {
+        Vector3 offset = point - origin;
+        float distance = offset.magnitude;
+        if (distance > viewRadius)
+            return false;
+        if (distance < 0.001f)
+            return true;
+
+        Vector3 direction = offset / distance;
+        return Vector3.Dot(ViewDirection, direction) >= coneDot &&
+            !Physics.Raycast(origin, direction, distance, obstacleMask, QueryTriggerInteraction.Ignore);
     }
 
     private void ClearDetectedEnemies()
@@ -223,7 +205,7 @@ public class S_Field_Of_View : MonoBehaviour
         foreach (EnemyAI enemy in _visibleEnemies)
         {
             if (enemy != null)
-                enemy.SetObservedBy(observer, false);
+                enemy.SetObservedBy(this, false);
         }
 
         _visibleEnemies.Clear();

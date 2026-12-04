@@ -13,6 +13,9 @@ public class PlayerDecoyAbility : MonoBehaviour
 
     public bool ActivateClone()
     {
+        if (TryGetComponent(out PlayerStealth stealth) && stealth.ControlsLocked)
+            return false;
+
         // Un clone est déjà actif.
         if (DecoyClone.IsActive || activeClone != null)
             return false;

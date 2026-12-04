@@ -378,7 +378,7 @@ public class S_Camera_Controller : MonoBehaviour
 
         if (switchRequested)
         {
-            if (cameraSwitchRoutine != null)
+            if (cameraSwitchRoutine != null || (PlayerStealth.Instance != null && PlayerStealth.Instance.IsTransitioning))
                 return;
 
             if (!CanSwitchCamera())

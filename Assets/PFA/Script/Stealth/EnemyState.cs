@@ -1,8 +1,8 @@
 public enum EnemyState
 {
-    Roaming,       // Patrouille normale (rouge foncé)
-    Chasing,       // Joueur détecté / alerté, se déplace vers lui (rouge clair)
-    Surveillance,
-    Distracted,  // Recherche autour de la dernière position connue (jaune)
-    BreakingLocker // Casse un casier + animation d'attaque
+    Roaming,       // Patrouille.
+    Chasing,       // Poursuite du joueur ou du clone.
+    Surveillance,  // Soupçon en cours de confirmation.
+    Distracted,    // Recherche ou diversion.
+    BreakingLocker // Inspection d'une cachette repérée.
 }

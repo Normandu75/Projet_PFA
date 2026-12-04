@@ -31,8 +31,10 @@ public class EnemyAI : MonoBehaviour
     // DÉTECTION
     // =====================================================================
     [Header("Détection")]
-    [Tooltip("Rayon de détection autour de l'ennemi.")]
-    [SerializeField] private float detectionRadius = 3f;
+    [Tooltip("Rayon de détection du joueur debout, même hors du cône.")]
+    [SerializeField, Min(0.1f)] private float detectionRadius = 3f;
+    [SerializeField, Range(0.1f, 1f)] private float crouchedDetectionRadius = 0.62f;
+    [SerializeField] private bool detectBeyondProximity = true;
     [SerializeField] private bool showDetectionGizmo = true;
     private Transform _activeDecoy;
     private float _decoyStoppingDistance = 1.5f;
@@ -57,10 +59,7 @@ public class EnemyAI : MonoBehaviour
         "pendant la préparation de l'attaque."
     )]
     [SerializeField] private float attackMoveTolerance = 1f;
-    [Tooltip(
-        "Temps pendant lequel l'ennemi continue sa poursuite " +
-        "après avoir perdu le joueur."
-    )]
+    [Tooltip("Temps passé à fouiller la dernière position recherchée.")]
     [SerializeField] private float loseTargetTime = 3f;
     private float attackTimer;
     private float attackCooldownTimer;
@@ -93,15 +92,16 @@ public class EnemyAI : MonoBehaviour
     [Header("Barre de détection")]
     [SerializeField] private Slider detectionProgressBar;
     [Header("Vitesses de détection")]
-    [SerializeField, Min(0.01f)]
-    private float flashlightDetectionTime = 3f;
-    [SerializeField, Min(0.01f)]
-    private float visionDetectionTime = 1.5f;
-    [SerializeField, Min(0.01f)]
-    private float detectionDecayTime = 2f;
+    [SerializeField, Min(0.01f)] private float flashlightDetectionTime = 3f;
+    [SerializeField, Min(0.01f)] private float visionDetectionTime = 1.5f;
+    [SerializeField, Min(0f)] private float suspicionHoldTime = 0.45f;
+    [SerializeField, Min(0.01f)] private float detectionDecayTime = 2f;
+    [SerializeField, Range(0.05f, 0.95f)] private float suspicionThreshold = 0.3f;
+    private readonly HashSet<S_Field_Of_View> illuminatingBeams = new HashSet<S_Field_Of_View>();
     private float detectionProgress;
-    private readonly HashSet<Transform> pendingObservers =
-    new HashSet<Transform>();
+    private float lastExposureTime;
+    private Vector3 suspicionPosition;
+    private Graphic detectionFill;
 
     // LUMIÈRE 
     [Header("Lumière de vision")]
@@ -121,12 +121,14 @@ public class EnemyAI : MonoBehaviour
     private EnemyDetection _detection;
     private EnemyState _state = EnemyState.Roaming;
     private Transform _chaseTarget;
-    // private bool _isOriginalDetector;
     private Vector3 _lastKnownPlayerPosition;
     private Coroutine _behaviourRoutine;
     private Coroutine _decoyRoutine;
     private bool _isInvestigatingDecoy;
-    private float _loseTargetTimer;
+    private HidingLocker witnessedLocker;
+    private float investigationTimeLeft;
+    private bool reachedInvestigationPoint;
+    private float lockerCheckTime;
     private bool _prevDebugRoaming;
     private bool _prevDebugChasing;
     // =====================================================================
@@ -152,27 +154,25 @@ public class EnemyAI : MonoBehaviour
     }
     private void Start()
     {
-        if(detectionProgressBar != null)
+        if (detectionProgressBar != null)
         {
             detectionProgressBar.minValue = 0f;
             detectionProgressBar.maxValue = 1f;
-            ResetDetectionProgress();
+            detectionProgressBar.interactable = false;
+            if (detectionProgressBar.fillRect != null)
+                detectionFill = detectionProgressBar.fillRect.GetComponent<Graphic>();
         }
+
         ConfigureAttackProgressBar();
-        attackCooldownTimer = 0f;
-        UpdateDetectionLight(_state);
         StartPatrol();
     }
+
     private void Update()
     {
-        attackCooldownTimer = Mathf.Max(
-            0f,
-            attackCooldownTimer - Time.deltaTime
-        );
-        currentStateReadOnly = _state;
-        // Le leurre est prioritaire sur tous les comportements.
+        attackCooldownTimer = Mathf.Max(0f, attackCooldownTimer - Time.deltaTime);
         if (HasActiveDecoy)
             return;
+
         HandleDebugToggles();
         if (DecoyClone.IsActive)
         {
@@ -183,14 +183,27 @@ public class EnemyAI : MonoBehaviour
         {
             EndCloneDistraction();
         }
-        UpdateDetectionProgress();
+
         switch (_state)
         {
+            case EnemyState.Roaming:
+            case EnemyState.Surveillance:
+                UpdateDetectionProgress();
+                break;
             case EnemyState.Chasing:
                 TickChasing();
                 break;
+            case EnemyState.Distracted:
+                TickInvestigation();
+                break;
+            case EnemyState.BreakingLocker:
+                TickLockerInvestigation();
+                break;
         }
+
+        UpdateDetectionBar();
     }
+
     private void LateUpdate()
     {
         Camera mainCamera = Camera.main;
@@ -203,13 +216,9 @@ public class EnemyAI : MonoBehaviour
     {
         if (bar == null || !bar.gameObject.activeSelf)
             return;
-        Transform canvas = bar.transform.parent;
-        if (canvas == null)
-            return;
-        canvas.LookAt(
-            canvas.position + cam.transform.forward,
-            cam.transform.up
-        );
+        Canvas canvas = bar.GetComponentInParent<Canvas>();
+        if (canvas != null && canvas.renderMode == RenderMode.WorldSpace)
+            canvas.transform.LookAt(canvas.transform.position + cam.transform.forward, cam.transform.up);
     }
 
     // =====================================================================
@@ -225,58 +234,22 @@ public class EnemyAI : MonoBehaviour
         else if (debugForceChasing && !_prevDebugChasing)
         {
             debugForceRoaming = false;
-            Transform chaseTarget = _detection.Player;
-            Vector3 target =
-                chaseTarget != null
-                   ? chaseTarget.position
-                   : transform.position;
-            // _isOriginalDetector = true;
-            BeginChase(chaseTarget, target);
+            Transform player = _detection.Player;
+            if (player != null)
+                BeginChase(player);
         }
         _prevDebugRoaming = debugForceRoaming;
         _prevDebugChasing = debugForceChasing;
     }
-    private bool IsTargetInDetectionRadius(
-        Transform target,
-        out Vector3 targetPosition)
+
+    private bool IsTargetInDetectionRadius(Transform target, out Vector3 targetPosition)
     {
-        targetPosition = Vector3.zero;
-        if (target == null)
-            return false;
-        targetPosition = target.position;
-        float distance = Vector3.Distance(
-            transform.position,
-            targetPosition
-        );
-        return distance <= detectionRadius &&
-               _detection.HasLineOfSight(targetPosition);
+        targetPosition = target != null ? target.position : Vector3.zero;
+        return target != null &&
+            (targetPosition - transform.position).sqrMagnitude <= detectionRadius * detectionRadius &&
+            _detection.HasLineOfSight(targetPosition);
     }
-    private bool TryDetectTarget(
-        out Transform target,
-        out Vector3 targetPosition)
-    {
-        target = null;
-        targetPosition = Vector3.zero;
-        // Pendant le clone, aucune détection
-        // du joueur ou de l'allié.
-        if (DecoyClone.IsActive)
-            return false;
-        Transform player = _detection.Player;
-        bool playerHidden =
-            PlayerStealth.Instance != null &&
-            PlayerStealth.Instance.IsHidden;
-        if (player != null && !playerHidden)
-        {
-            if (_detection.CanSeePlayer(out targetPosition) ||
-                IsTargetInDetectionRadius(player, out targetPosition))
-            {
-                target = player;
-                return true;
-            }
-        }
-        return false;
-    }
-    
+
     // =====================================================================
     // PATROUILLE
     // =====================================================================
@@ -285,8 +258,9 @@ public class EnemyAI : MonoBehaviour
         ResetDetectionProgress();
         StopBehaviourRoutine();
         ResetAttackProgressBar();
-        _loseTargetTimer = 0f;
         _chaseTarget = null;
+        witnessedLocker = null;
+        _agent.stoppingDistance = _defaultStoppingDistance;
         SetAgentMovement(true, true);
         SetState(EnemyState.Roaming);
         _behaviourRoutine = StartCoroutine(PatrolRoutine());
@@ -373,7 +347,8 @@ public class EnemyAI : MonoBehaviour
     }
     private void SetAgentMovement(bool moving, bool automaticRotation)
     {
-        _agent.isStopped = !moving;
+        if (_agent.isOnNavMesh)
+            _agent.isStopped = !moving;
         _agent.updateRotation = automaticRotation;
     }
     private void RotateTowardsPosition(
@@ -396,17 +371,8 @@ public class EnemyAI : MonoBehaviour
     }
     private void ReturnToPatrol()
     {
-        if (HasActiveDecoy)
-            return;
-        _chaseTarget = null;
-        _loseTargetTimer = 0f;
-        ResetAttackProgressBar();
-        ResetDetectionProgress();
-        SetAgentMovement(true, true);
-        SetState(EnemyState.Roaming);
-        StopBehaviourRoutine();
-        _behaviourRoutine =
-            StartCoroutine(PatrolRoutine());
+        if (!HasActiveDecoy)
+            StartPatrol();
     }
 
     // =====================================================================
@@ -424,8 +390,9 @@ public class EnemyAI : MonoBehaviour
             StopCoroutine(_decoyRoutine);
             _decoyRoutine = null;
         }
-        // La grenade interrompt toute attaque.
+        // La grenade interrompt la poursuite et le soupçon.
         ResetAttackProgressBar();
+        ResetDetectionProgress();
         // La grenade est prioritaire sur le clone.
         _isDistractedByClone = false;
         _cloneTarget = null;
@@ -433,6 +400,8 @@ public class EnemyAI : MonoBehaviour
         _chaseTarget = null;
         _activeDecoy = decoy;
         _isInvestigatingDecoy = true;
+        witnessedLocker = null;
+        SetState(EnemyState.Distracted);
         // Arrête l'ancien déplacement.
         _agent.isStopped = false;
         _agent.updateRotation = true;
@@ -505,205 +474,197 @@ public class EnemyAI : MonoBehaviour
     // =====================================================================
     // DÉTECTION / CHASE
     // =====================================================================
-    public void OnAlerted(
-        Vector3 lastKnownPlayerPosition)
+    public void OnAlerted(Vector3 lastKnownPlayerPosition)
     {
-        if (HasActiveDecoy)
+        if (HasActiveDecoy || DecoyClone.IsActive ||
+            _state == EnemyState.Chasing || _state == EnemyState.BreakingLocker)
             return;
-        if (DecoyClone.IsActive)
-            return;
-        if (_state == EnemyState.Chasing)
-            return;
-        // _isOriginalDetector = false;
-        Transform target = _detection.Player;
-        BeginChase(target, lastKnownPlayerPosition);
-    }
-    private void BeginChase(Transform target, Vector3 playerPosition)
-    {
-        if (HasActiveDecoy || DecoyClone.IsActive)
-            return;
-        // Une poursuite normale ne cible que le joueur.
-        Transform player = _detection.Player;
-        if (player == null)
-            return;
-        _chaseTarget = player;
-        StopBehaviourRoutine();
-        ResetDetectionProgress();
-        ResetAttackProgressBar();
-        _lastKnownPlayerPosition = playerPosition;
-        _loseTargetTimer = 0f;
-        _agent.stoppingDistance = _defaultStoppingDistance;
-        SetState(EnemyState.Chasing);
-        if (_agent.isOnNavMesh)
-        {
-            SetAgentMovement(true, true);
-            _agent.ResetPath();
-            _agent.SetDestination(player.position);
-        }
 
-        RotateTowardsPositionInstant(player.position);
+        Transform player = _detection.Player;
+        if (CanTrackPlayer(player))
+            BeginChase(player);
+        else
+            BeginInvestigation(lastKnownPlayerPosition);
     }
+
     public void OnSpottedBy(Transform observer)
     {
-        if (HasActiveDecoy || DecoyClone.IsActive)
-            return;
-
-        if (_state == EnemyState.Chasing)
-            return;
-
-        // L'observateur (lampe/allié) n'est jamais la cible.
-        Transform player = _detection.Player;
-        if (player == null)
-            return;
-
-        // _isOriginalDetector = true;
-        BeginChase(player, player.position);
+        if (observer != null)
+            OnAlerted(observer.position);
     }
-    private void RotateTowardsPositionInstant(
-        Vector3 targetPosition)
+
+    private void BeginChase(Transform player)
     {
-        Vector3 direction =
-            targetPosition - transform.position;
-        direction.y = 0f;
-        if (direction.sqrMagnitude < 0.001f)
+        PlayerStealth cover = _detection.PlayerCover;
+        if (cover != null && cover.IsHidden)
             return;
-        transform.rotation =
-            Quaternion.LookRotation(direction);
+
+        _chaseTarget = player;
+        _lastKnownPlayerPosition = player.position;
+        witnessedLocker = cover != null && cover.LockerCrouch ? cover.EnteringLocker : null;
+        StopBehaviourRoutine();
+        ResetAttackProgressBar();
+        detectionProgress = 0f;
+        _agent.stoppingDistance = _defaultStoppingDistance;
+        SetState(EnemyState.Chasing);
+        SetAgentMovement(true, true);
+        if (_agent.isOnNavMesh)
+            _agent.SetDestination(player.position);
     }
 
-    // =====================================================================
-    // CHASING
-    // =====================================================================
+    private bool CanTrackPlayer(Transform player)
+    {
+        if (player == null || DecoyClone.IsActive)
+            return false;
+
+        if (GetPlayerExposure(player) > 0f || _detection.CanSeePlayer(out _))
+            return true;
+
+        PlayerStealth cover = _detection.PlayerCover;
+        return (cover == null || !cover.IsHidden) && TryGetFlashlightOrigin(out _) &&
+            _detection.HasLineOfSight(_detection.GetPlayerSightPoint(player));
+    }
+
     private void TickChasing()
     {
-        if (HasActiveDecoy)
-            return;
-
         if (_isDistractedByClone)
         {
             TickCloneDistraction();
             return;
         }
-        // On ignore _chaseTarget si un ancien script y a placé l'Allié.
-        Transform player = _detection.Player;
-        _chaseTarget = player;
-        if (player == null)
+
+        PlayerStealth cover = _detection.PlayerCover;
+        bool witnessedEntry = IsWitnessedLockerOccupied(cover);
+        if (witnessedEntry && cover.IsHidden)
         {
-            ResetAttackProgressBar();
-            _loseTargetTimer += Time.deltaTime;
-            if (_loseTargetTimer >= loseTargetTime)
-                ReturnToPatrol();
+            BeginInvestigation(witnessedLocker.EntryPosition, EnemyState.BreakingLocker);
             return;
         }
+
+        Transform player = _chaseTarget;
+        if (!CanTrackPlayer(player))
+        {
+            if (witnessedEntry)
+                BeginInvestigation(witnessedLocker.EntryPosition, EnemyState.BreakingLocker);
+            else
+                BeginInvestigation(_lastKnownPlayerPosition);
+            return;
+        }
+
+        _lastKnownPlayerPosition = player.position;
+        witnessedLocker = cover != null && cover.LockerCrouch ? cover.EnteringLocker : null;
+
         if (isPreparingAttack)
         {
             TickAttackPreparation();
             return;
         }
-        bool playerHidden =
-            PlayerStealth.Instance != null &&
-            PlayerStealth.Instance.IsHidden;
 
-        bool canSeePlayer = !playerHidden &&
-            _detection.CanSeePlayer(out _);
-
-        bool playerNearby = !playerHidden &&
-            IsTargetInDetectionRadius(player, out _);
-
-        bool playerDetected = canSeePlayer || playerNearby;
-
-        if (playerDetected)
-        {
-            _lastKnownPlayerPosition = player.position;
-            _loseTargetTimer = 0f;
-        }
-        else
-        {
-            _loseTargetTimer += Time.deltaTime;
-            if (_loseTargetTimer >= loseTargetTime)
-            {
-                ReturnToPatrol();
-                return;
-            }
-        }
-
-        float distance = Vector3.Distance(
-            transform.position, player.position);
-
-        if (playerDetected &&
-            distance <= attackRange &&
-            attackCooldownTimer <= 0f)
+        if (Vector3.Distance(transform.position, player.position) <= attackRange && attackCooldownTimer <= 0f)
         {
             BeginAttackPreparation(player);
             return;
         }
 
-        ResetAttackProgressBar();
-
-        if (!_agent.isOnNavMesh)
-            return;
-
         SetAgentMovement(true, true);
-
-        // Recalcul chaque frame : position actuelle si visible,
-        // sinon dernière position connue pendant loseTargetTime.
-        Vector3 destination = playerDetected
-            ? player.position
-            : _lastKnownPlayerPosition;
-
-        _agent.SetDestination(destination);
+        if (_agent.isOnNavMesh)
+            _agent.SetDestination(player.position);
     }
 
-    private void HandlePlayerDetectedWhileChasing(
-
-        Transform player,
-
-        Vector3 playerPosition)
-
+    private void BeginInvestigation(Vector3 position, EnemyState state = EnemyState.Distracted)
     {
+        StopBehaviourRoutine();
+        ResetAttackProgressBar();
+        detectionProgress = 0f;
+        _chaseTarget = null;
+        _lastKnownPlayerPosition = position;
+        reachedInvestigationPoint = false;
+        lockerCheckTime = 0f;
+        if (state != EnemyState.BreakingLocker)
+            witnessedLocker = null;
 
-        _loseTargetTimer = 0f;
-        _lastKnownPlayerPosition =
-          playerPosition;
-
-        float distance =
-
-            Vector3.Distance(
-
-                transform.position,
-
-                playerPosition
-
-            );
-
-        if (distance <= attackRange &&
-
-            attackCooldownTimer <= 0f)
-
+        _agent.stoppingDistance = Mathf.Max(_defaultStoppingDistance, 0.65f);
+        investigationTimeLeft = loseTargetTime + Vector3.Distance(transform.position, position) /
+            Mathf.Max(1f, _agent.speed) + 2f;
+        SetState(state);
+        SetAgentMovement(true, true);
+        if (_agent.isOnNavMesh)
         {
+            _agent.ResetPath();
+            if (NavMesh.SamplePosition(position, out NavMeshHit hit, 3f, _agent.areaMask))
+                _agent.SetDestination(hit.position);
+        }
+    }
 
-            BeginAttackPreparation(player);
+    private bool ReachedInvestigationPoint()
+    {
+        return !_agent.isOnNavMesh || (!_agent.pathPending &&
+            (!_agent.hasPath || _agent.remainingDistance <= _agent.stoppingDistance + 0.15f));
+    }
 
+    private void TickInvestigation()
+    {
+        Transform player = _detection.Player;
+        if (CanTrackPlayer(player))
+        {
+            BeginChase(player);
+            return;
+        }
+
+        if (!reachedInvestigationPoint && ReachedInvestigationPoint())
+        {
+            reachedInvestigationPoint = true;
+            investigationTimeLeft = Mathf.Min(investigationTimeLeft, loseTargetTime);
+            SetAgentMovement(false, false);
+        }
+
+        if (reachedInvestigationPoint)
+            transform.Rotate(0f, 75f * Time.deltaTime, 0f, Space.World);
+
+        investigationTimeLeft -= Time.deltaTime;
+        if (investigationTimeLeft <= 0f)
+            ReturnToPatrol();
+    }
+
+    private void TickLockerInvestigation()
+    {
+        PlayerStealth cover = _detection.PlayerCover;
+        if (!IsWitnessedLockerOccupied(cover) || DecoyClone.IsActive)
+        {
+            BeginInvestigation(_lastKnownPlayerPosition);
+            return;
+        }
+
+        investigationTimeLeft -= Time.deltaTime;
+        if (investigationTimeLeft <= 0f)
+        {
+            ReturnToPatrol();
+            return;
+        }
+
+        Vector3 outside = witnessedLocker.EntryPosition;
+        Vector3 offset = outside - transform.position;
+        offset.y = 0f;
+        if (offset.sqrMagnitude > 1.6f * 1.6f || !_detection.HasLineOfSight(outside + Vector3.up))
             return;
 
-        }
+        SetAgentMovement(false, false);
+        RotateTowardsPosition(witnessedLocker.Position, detectionRotationSpeed);
+        if (!cover.IsHidden)
+            return;
 
-        SetAgentMovement(true, true);
-
-        ResetAttackProgressBar();
-
-        if (_agent.isOnNavMesh)
-
+        lockerCheckTime += Time.deltaTime;
+        if (lockerCheckTime >= 0.65f)
         {
-
-            _agent.SetDestination(
-
-                playerPosition
-
-            );
-
+            witnessedLocker.Break();
+            BeginInvestigation(outside);
         }
+    }
 
+    private bool IsWitnessedLockerOccupied(PlayerStealth cover)
+    {
+        return witnessedLocker != null && cover != null &&
+            (cover.EnteringLocker == witnessedLocker || (cover.IsHidden && cover.CurrentLocker == witnessedLocker));
     }
 
     // =====================================================================
@@ -755,85 +716,28 @@ public class EnemyAI : MonoBehaviour
     }
 
     private void TickAttackPreparation()
-
     {
-
-        if (attackTarget == null)
-
+        if (attackTarget == null ||
+            Vector3.Distance(transform.position, attackTarget.position) > attackRange + attackMoveTolerance ||
+            !_detection.HasLineOfSight(_detection.GetPlayerSightPoint(attackTarget)))
         {
-
-            CancelAttackPreparation();
-
+            ResetAttackProgressBar();
+            SetAgentMovement(true, true);
             return;
-
         }
 
         SetAgentMovement(false, false);
-
-        RotateTowardsPlayer(
-
-            attackTarget
-
-        );
-
-        float distance =
-
-            Vector3.Distance(
-
-                transform.position,
-
-                attackTarget.position
-
-            );
-
-        if (distance >
-
-            attackRange + attackMoveTolerance)
-
-        {
-
-            CancelAttackPreparation();
-
-            SetAgentMovement(true, true);
-
-            return;
-
-        }
-
+        RotateTowardsPlayer(attackTarget);
         attackTimer += Time.deltaTime;
-
         UpdateAttackProgressBar();
 
         if (attackTimer >= attackAnimDuration)
-
         {
-
             DealDamageToPlayer();
-
             attackCooldownTimer = attackCooldown;
-
             ResetAttackProgressBar();
-
             SetAgentMovement(true, true);
-
-            if (_chaseTarget != null)
-
-            {
-
-                _agent.SetDestination(_chaseTarget.position);
-
-            }
-
         }
-
-    }
-
-    private void CancelAttackPreparation()
-
-    {
-
-        ResetAttackProgressBar();
-
     }
 
     private void RotateTowardsPlayer(
@@ -1015,6 +919,7 @@ public class EnemyAI : MonoBehaviour
         EnemyState newState)
     {
         _state = newState;
+        currentStateReadOnly = newState;
         UpdateDetectionLight(
             newState
         );
@@ -1030,7 +935,7 @@ public class EnemyAI : MonoBehaviour
 
         // Lumière uniquement pendant la poursuite.
 
-        bool isChasing = state == EnemyState.Chasing;
+        bool isChasing = state == EnemyState.Chasing || state == EnemyState.BreakingLocker;
         detectionLight.enabled = isChasing;
         if (isChasing)
         {
@@ -1154,6 +1059,7 @@ public class EnemyAI : MonoBehaviour
         StopBehaviourRoutine();
 
         ResetAttackProgressBar();
+        ResetDetectionProgress();
 
         if (_decoyRoutine != null)
 
@@ -1281,108 +1187,130 @@ public class EnemyAI : MonoBehaviour
 
     }
 
-    public void SetObservedBy(Transform observer, bool visible)
-
+    public void SetObservedBy(S_Field_Of_View beam, bool illuminated)
     {
-
-        if (observer == null)
-
-            return;
-
-        if (visible)
-
-            pendingObservers.Add(observer);
-
+        if (illuminated)
+            illuminatingBeams.Add(beam);
         else
+            illuminatingBeams.Remove(beam);
+    }
 
-            pendingObservers.Remove(observer);
+    private bool TryGetFlashlightOrigin(out Vector3 position)
+    {
+        position = default;
+        float closest = float.PositiveInfinity;
+        foreach (S_Field_Of_View beam in illuminatingBeams)
+        {
+            if (beam == null || !beam.IsEmitting)
+                continue;
 
+            Vector3 origin = beam.ViewOrigin;
+            float distance = (origin - transform.position).sqrMagnitude;
+            if (distance < closest)
+            {
+                position = origin;
+                closest = distance;
+            }
+        }
+        return !float.IsPositiveInfinity(closest);
+    }
+
+    private float GetPlayerExposure(Transform player)
+    {
+        PlayerStealth cover = _detection.PlayerCover;
+        if (player == null || (cover != null && cover.IsHidden))
+            return 0f;
+
+        bool crouched = cover != null && cover.IsCrouched;
+        float radius = detectionRadius * (crouched ? crouchedDetectionRadius : 1f);
+        float distance = Vector3.Distance(transform.position, player.position);
+        Vector3 sightPoint = _detection.GetPlayerSightPoint(player);
+        bool inCone = _detection.IsPointInCone(sightPoint);
+        if ((distance > radius && (!detectBeyondProximity || !inCone)) || !_detection.HasLineOfSight(sightPoint))
+            return 0f;
+
+        float distanceWeight = Mathf.Lerp(1.35f, 0.75f, Mathf.InverseLerp(0f, radius, distance));
+        float postureWeight = crouched ? 0.7f : 1f;
+        float directionWeight = inCone ? 1f : 0.75f;
+        return distanceWeight * postureWeight * directionWeight / Mathf.Max(0.01f, visionDetectionTime);
     }
 
     private void UpdateDetectionProgress()
     {
-        if (_state != EnemyState.Roaming ||
-            DecoyClone.IsActive ||
-            debugForceRoaming)
+        if (DecoyClone.IsActive || debugForceRoaming)
         {
-            ResetDetectionProgress();
+            if (_state == EnemyState.Surveillance)
+                ReturnToPatrol();
+            else
+                ResetDetectionProgress();
             return;
         }
-
-        pendingObservers.RemoveWhere(observer => observer == null);
 
         Transform player = _detection.Player;
-        bool playerHidden =
-            PlayerStealth.Instance != null &&
-            PlayerStealth.Instance.IsHidden;
-
-        bool detectedByVision = false;
-        if (player != null && !playerHidden)
+        float playerExposure = GetPlayerExposure(player);
+        bool illuminated = TryGetFlashlightOrigin(out Vector3 beamOrigin);
+        float beamExposure = illuminated ? 1f / Mathf.Max(0.01f, flashlightDetectionTime) : 0f;
+        float rate = Mathf.Max(playerExposure, beamExposure);
+        if (rate > 0f)
         {
-            detectedByVision =
-                _detection.CanSeePlayer(out _) ||
-                IsTargetInDetectionRadius(player, out _);
+            lastExposureTime = Time.time;
+            suspicionPosition = playerExposure > 0f ? player.position : beamOrigin;
+        }
+        else if (Time.time >= lastExposureTime + suspicionHoldTime)
+        {
+            rate = -1f / Mathf.Max(0.01f, detectionDecayTime);
         }
 
-        // S_Field_Of_View signale un éclairage, pas une cible.
-        bool detectedByFlashlight = pendingObservers.Count > 0;
-
-        float speed = 0f;
-        if (detectedByVision)
-            speed = 1f / Mathf.Max(0.01f, visionDetectionTime);
-        if (detectedByFlashlight)
-            speed = Mathf.Max(speed,
-                1f / Mathf.Max(0.01f, flashlightDetectionTime));
-
-        if (speed <= 0f)
-            speed = -1f / Mathf.Max(0.01f, detectionDecayTime);
-
-        detectionProgress = Mathf.Clamp01(
-            detectionProgress + speed * Time.deltaTime);
-
-        UpdateDetectionBar();
-
-        if (detectionProgress < 1f || player == null)
+        detectionProgress = Mathf.Clamp01(detectionProgress + rate * Time.deltaTime);
+        if (detectionProgress >= 1f)
+        {
+            if (playerExposure > 0f || CanTrackPlayer(player))
+                BeginChase(player);
+            else
+                BeginInvestigation(suspicionPosition);
             return;
+        }
 
-        // _isOriginalDetector = true;
-        BeginChase(player, player.position);
+        if (_state == EnemyState.Roaming && detectionProgress >= suspicionThreshold)
+        {
+            StopBehaviourRoutine();
+            SetAgentMovement(false, false);
+            SetState(EnemyState.Surveillance);
+        }
+        if (_state == EnemyState.Surveillance)
+        {
+            if (detectionProgress <= 0f)
+                ReturnToPatrol();
+            else
+                RotateTowardsPosition(suspicionPosition, detectionRotationSpeed);
+        }
     }
 
     private void UpdateDetectionBar()
-
     {
-
         if (detectionProgressBar == null)
-
             return;
 
-        detectionProgressBar.gameObject.SetActive(
-
-            detectionProgress > 0f
-
-        );
-
-        detectionProgressBar.value = detectionProgress;
-
+        bool alerted = !_isDistractedByClone && (_state == EnemyState.Chasing ||
+            _state == EnemyState.Distracted || _state == EnemyState.BreakingLocker);
+        float value = alerted ? 1f : detectionProgress;
+        bool visible = value > 0f && !isPreparingAttack;
+        if (detectionProgressBar.gameObject.activeSelf != visible)
+            detectionProgressBar.gameObject.SetActive(visible);
+        detectionProgressBar.SetValueWithoutNotify(value);
+        if (detectionFill != null)
+            detectionFill.color = alerted ? chasingLightColor :
+                Color.Lerp(new Color(1f, 0.84f, 0.38f), new Color(1f, 0.45f, 0.16f), detectionProgress);
     }
 
     private void ResetDetectionProgress()
-
     {
-
         detectionProgress = 0f;
-
         if (detectionProgressBar != null)
-
         {
-
-            detectionProgressBar.value = 0f;
-
+            detectionProgressBar.SetValueWithoutNotify(0f);
             detectionProgressBar.gameObject.SetActive(false);
-
         }
-
     }
 
 }

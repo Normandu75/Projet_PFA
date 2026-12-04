@@ -26,6 +26,7 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
     private readonly Quaternion[] baseRotations = new Quaternion[(int)HumanBodyBones.LastBone];
 
     private S_Character_Controller movement;
+    private PlayerStealth stealth;
     private GrenadeThrow grenade;
     private Animator animator;
     private Transform hips;
@@ -55,6 +56,7 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
     private void Awake()
     {
         movement = GetComponent<S_Character_Controller>();
+        stealth = GetComponent<PlayerStealth>();
         grenade = GetComponent<GrenadeThrow>();
         animator = GetComponentInChildren<Animator>();
 
@@ -111,9 +113,11 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
         float dt = Time.deltaTime;
         float blend = 1f - Mathf.Exp(-poseResponse * dt);
         bool robotMode = S_Camera_Controller.instance != null && S_Camera_Controller.instance.robotMode;
-        crouch = Mathf.Lerp(crouch, movement.IsCrouching || robotMode ? 1f : 0f, blend);
-        robot = Mathf.Lerp(robot, robotMode ? 1f : 0f, blend);
-        aim = Mathf.Lerp(aim, grenade != null && grenade.IsAiming && !robotMode ? 1f : 0f, blend);
+        bool inLocker = stealth != null && stealth.ControlsLocked;
+        bool lockerCrouch = inLocker && stealth.LockerCrouch;
+        crouch = Mathf.Lerp(crouch, movement.IsCrouching || robotMode || lockerCrouch ? 1f : 0f, blend);
+        robot = Mathf.Lerp(robot, robotMode && !inLocker ? 1f : 0f, blend);
+        aim = Mathf.Lerp(aim, grenade != null && grenade.IsAiming && !robotMode && !inLocker ? 1f : 0f, blend);
 
         float time = movement.TurnTime;
         Vector3 direction = movement.MovementDirection;
@@ -131,8 +135,8 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
             torsoTurn = Mathf.SmoothDamp(torsoTurn, torsoTarget, ref torsoTurnVelocity, 0.055f, Mathf.Infinity, dt);
         }
 
-        float pickup = Gesture(pickupTime, PickupDuration, 0.29f, 0.39f) * (1f - robot);
-        float clone = Gesture(cloneTime, CloneGestureDuration, 0.24f, 0.44f) * (1f - robot);
+        float pickup = inLocker ? 0f : Gesture(pickupTime, PickupDuration, 0.29f, 0.39f) * (1f - robot);
+        float clone = inLocker ? 0f : Gesture(cloneTime, CloneGestureDuration, 0.24f, 0.44f) * (1f - robot);
         float hit = Gesture(hitTime, HitDuration, 0.065f, 0.095f);
         S_Pushable_Crate crate = movement.PushedCrate;
         bool pushing = crate != null && lookingAhead;
@@ -177,7 +181,8 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
     private void ApplyTorso(float move, float sprint, float pickup, float clone, float hit, float push)
     {
         float effort = 18f + Mathf.Sin(Time.time * 7f) * 2f;
-        float bend = 17f * crouch + 26f * pickup + 4f * move + 7f * sprint - 18f * hit + effort * push;
+        float doorLean = stealth != null ? 10f * stealth.DoorReach : 0f;
+        float bend = 17f * crouch + 26f * pickup + 4f * move + 7f * sprint - 18f * hit + effort * push + doorLean;
         float twist = torsoTurn + 8f * aim - 8f * pickup + 9f * clone;
         RotateBone(HumanBodyBones.Spine, bend, twist * 0.4f, 0f);
         RotateBone(HumanBodyBones.Chest, bend * 0.55f + 6f * robot, twist * 0.6f, 0f);
@@ -257,6 +262,9 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
 
         if (push > 0f)
             BlendHandTarget(ref rightTarget, ref rightWeight, rightPalmTarget, push);
+
+        if (stealth != null && stealth.DoorReach > 0f)
+            BlendHandTarget(ref rightTarget, ref rightWeight, stealth.DoorHandlePosition, stealth.DoorReach);
 
         SolveLimb(HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand,
             rightTarget, side - up, rightWeight, false);

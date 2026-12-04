@@ -96,12 +96,14 @@ public class S_Character_Controller : MonoBehaviour
     public float TurnTime { get; private set; } = TurnDuration;
     public S_Pushable_Crate PushedCrate { get; private set; }
     public Vector3 PushSurfaceNormal => pushSurfaceNormal;
+    private PlayerStealth stealth;
+    private bool AllowsMovement => canMove && (stealth == null || !stealth.ControlsLocked);
 
     public Vector3 MovementDirection
     {
         get
         {
-            if (!canMove || cam == null)
+            if (!AllowsMovement || cam == null)
                 return Vector3.zero;
 
             Vector3 forward = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
@@ -132,6 +134,7 @@ public class S_Character_Controller : MonoBehaviour
         target = GameObject.Find("See_Thrg_Wall");
         characterAnimation = GetComponentInChildren<S_Animation>(true);
         proceduralAnimation = GetComponent<S_Procedural_Character_Animation>();
+        stealth = GetComponent<PlayerStealth>();
     }
 
     void Start()
@@ -162,14 +165,15 @@ public class S_Character_Controller : MonoBehaviour
 
         if (UsesProceduralAnimation)
         {
-            bool stopped = !canMove || movementInput == Vector2.zero || PlanarSpeed < 0.12f;
+            bool scriptedStep = stealth != null && stealth.ControlsLocked && stealth.StepSpeed > 0.12f;
+            bool stopped = !scriptedStep && (!AllowsMovement || movementInput == Vector2.zero || PlanarSpeed < 0.12f);
             string gait = stopped ? "Idle" :
-                PlanarSpeed > (walkSpeed + runSpeed) * 0.5f ? "Run" : "Walking";
+                !scriptedStep && PlanarSpeed > (walkSpeed + runSpeed) * 0.5f ? "Run" : "Walking";
             characterAnimation.ChangeAnim(gait, stopped ? 0.10f : 0.18f, fixedTime: true);
             return;
         }
 
-        if (!canMove || cam == null || movementInput.sqrMagnitude < 0.001f)
+        if (!AllowsMovement || cam == null || movementInput.sqrMagnitude < 0.001f)
         {
             characterAnimation.ChangeAnim("Idle");
             return;
@@ -197,7 +201,7 @@ public class S_Character_Controller : MonoBehaviour
 
     public void run()
     {
-        if (!canMove || !canRun || cam == null || (UsesProceduralAnimation && IsCrouching) ||
+        if (!AllowsMovement || !canRun || cam == null || (UsesProceduralAnimation && IsCrouching) ||
             movementInput.sqrMagnitude < 0.001f)
         {
             isRunning = false;
@@ -209,7 +213,7 @@ public class S_Character_Controller : MonoBehaviour
         }
     
         Keyboard keyboard = Keyboard.current;
-        bool sprintHeld = UsesProceduralAnimation && canMove && canRun &&
+        bool sprintHeld = UsesProceduralAnimation && AllowsMovement && canRun &&
             keyboard != null && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
         speed = UsesProceduralAnimation && IsCrouching
             ? crouchSpeed
@@ -221,7 +225,7 @@ public class S_Character_Controller : MonoBehaviour
         Gamepad gamepad = Gamepad.current;
         if (gamepad == null)
             gamepadCrouch = false;
-        else if (canMove && gamepad.rightStickButton.wasPressedThisFrame)
+        else if (AllowsMovement && gamepad.rightStickButton.wasPressedThisFrame)
             gamepadCrouch = !gamepadCrouch;
 
         Keyboard keyboard = Keyboard.current;
@@ -282,6 +286,14 @@ public class S_Character_Controller : MonoBehaviour
 
    public void Movement()
     {
+        if (stealth != null && stealth.ControlsLocked)
+        {
+            PushedCrate = null;
+            PlanarSpeed = stealth.StepSpeed;
+            TurnTime = TurnDuration;
+            return;
+        }
+
         if (UsesProceduralAnimation)
         {
             MoveProcedurally();
