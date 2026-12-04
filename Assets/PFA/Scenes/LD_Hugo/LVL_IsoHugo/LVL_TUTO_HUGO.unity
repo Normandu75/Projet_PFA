@@ -28358,7 +28358,7 @@ Rigidbody:
   m_GameObject: {fileID: 2100400050}
   serializedVersion: 5
   m_Mass: 30
-  m_LinearDamping: 3.5
+  m_LinearDamping: 17
   m_AngularDamping: 0.05
   m_CenterOfMass: {x: 0, y: 0, z: 0}
   m_InertiaTensor: {x: 1, y: 1, z: 1}
@@ -28389,7 +28389,7 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::S_Pushable_Crate
   pushSpeed: 0.85
-  maximumPushForce: 420
+  pushForce: 420
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

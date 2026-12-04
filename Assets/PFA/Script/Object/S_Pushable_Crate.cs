@@ -1,11 +1,13 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Rigidbody), typeof(BoxCollider))]
 public sealed class S_Pushable_Crate : MonoBehaviour
 {
     [SerializeField, Min(0.1f)] private float pushSpeed = 0.85f;
-    [SerializeField, Min(1f)] private float maximumPushForce = 420f;
+    [FormerlySerializedAs("maximumPushForce")]
+    [SerializeField, Min(1f)] private float pushForce = 420f;
 
     private Rigidbody body;
     private BoxCollider box;
@@ -16,15 +18,13 @@ public sealed class S_Pushable_Crate : MonoBehaviour
         box = GetComponent<BoxCollider>();
     }
 
-    public float Push(Vector3 direction, float desiredSpeed, float deltaTime)
+    public float Push(Vector3 direction)
     {
-        float speed = Mathf.Min(desiredSpeed, pushSpeed);
+        body.AddForce(direction * pushForce, ForceMode.Force);
         float forwardSpeed = Vector3.Dot(body.linearVelocity, direction);
-        float force = Mathf.Clamp((speed - forwardSpeed) * body.mass / deltaTime, 0f, maximumPushForce);
-        body.AddForce(direction * force, ForceMode.Force);
 
         // Garde le joueur au contact sans lui donner sa vitesse de course contre la caisse.
-        return Mathf.Min(speed, Mathf.Max(0f, forwardSpeed) + 0.2f);
+        return Mathf.Min(pushSpeed, Mathf.Max(0f, forwardSpeed) + 0.2f);
     }
 
     public Vector3 GetPalmTarget(Vector3 shoulder, Vector3 surfaceNormal)
