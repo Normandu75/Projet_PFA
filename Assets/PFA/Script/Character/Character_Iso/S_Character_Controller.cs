@@ -5,6 +5,11 @@ using System.Collections.Generic;
 [RequireComponent(typeof(Rigidbody))]
 public class S_Character_Controller : MonoBehaviour
 {
+    public const float TurnDuration = 0.40f;
+    private const float LegTurnDelay = 0.085f;
+    private const float SmallSteeringAngle = 4f;
+    private const float NewTurnAngle = 35f;
+
     [System.Serializable]
     public class LayerDetectionEntry
     {
@@ -35,6 +40,9 @@ public class S_Character_Controller : MonoBehaviour
 
     public float walkSpeed = 6f;
     public float runSpeed = 12f;
+    [SerializeField, Min(0.1f)] private float crouchSpeed = 0.935f;
+    [SerializeField, Min(0.1f)] private float acceleration = 12f;
+    [SerializeField, Min(0.1f)] private float deceleration = 16f;
 
     [Header("Rotation")]
     public float rotationSpeed = 720f;
@@ -71,6 +79,28 @@ public class S_Character_Controller : MonoBehaviour
 
     private int allyLayer = -1;
     private S_Animation characterAnimation;
+    private S_Procedural_Character_Animation proceduralAnimation;
+    private bool gamepadCrouch;
+    private float movementYaw;
+
+    public bool UsesProceduralAnimation =>
+        proceduralAnimation != null && proceduralAnimation.isActiveAndEnabled;
+    public bool IsCrouching { get; private set; }
+    public float PlanarSpeed { get; private set; }
+    public float TurnTime { get; private set; } = TurnDuration;
+
+    public Vector3 MovementDirection
+    {
+        get
+        {
+            if (!canMove || cam == null)
+                return Vector3.zero;
+
+            Vector3 forward = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
+            Vector3 right = Vector3.Cross(Vector3.up, forward);
+            return right * movementInput.x + forward * movementInput.y;
+        }
+    }
     
     void Awake()
     {
@@ -93,6 +123,7 @@ public class S_Character_Controller : MonoBehaviour
         cam = Camera.main;
         target = GameObject.Find("See_Thrg_Wall");
         characterAnimation = GetComponentInChildren<S_Animation>(true);
+        proceduralAnimation = GetComponent<S_Procedural_Character_Animation>();
     }
 
     void Start()
@@ -103,12 +134,14 @@ public class S_Character_Controller : MonoBehaviour
             return;
         }
 
-        characterAnimation.ChangeAnim("Idle");
+        characterAnimation.ChangeAnim("Idle", fixedTime: UsesProceduralAnimation);
     }
 
     void Update()
     {
         movementInput = ReadMovementInput();
+        if (UsesProceduralAnimation)
+            ReadCrouchInput();
         run();
         UpdateAnimation();
         Detection();
@@ -118,6 +151,15 @@ public class S_Character_Controller : MonoBehaviour
     {
         if (characterAnimation == null)
             return;
+
+        if (UsesProceduralAnimation)
+        {
+            bool stopped = !canMove || movementInput == Vector2.zero || PlanarSpeed < 0.12f;
+            string gait = stopped ? "Idle" :
+                PlanarSpeed > (walkSpeed + runSpeed) * 0.5f ? "Run" : "Walking";
+            characterAnimation.ChangeAnim(gait, stopped ? 0.10f : 0.18f, fixedTime: true);
+            return;
+        }
 
         if (!canMove || cam == null || movementInput.sqrMagnitude < 0.001f)
         {
@@ -147,7 +189,7 @@ public class S_Character_Controller : MonoBehaviour
 
     public void run()
     {
-        if (!canMove || !canRun || cam == null ||
+        if (!canMove || !canRun || cam == null || (UsesProceduralAnimation && IsCrouching) ||
             movementInput.sqrMagnitude < 0.001f)
         {
             isRunning = false;
@@ -158,8 +200,26 @@ public class S_Character_Controller : MonoBehaviour
             isRunning = !isRunning;
         }
     
-        speed = isRunning ? runSpeed : walkSpeed;
+        Keyboard keyboard = Keyboard.current;
+        bool sprintHeld = UsesProceduralAnimation && canMove && canRun &&
+            keyboard != null && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
+        speed = UsesProceduralAnimation && IsCrouching
+            ? crouchSpeed
+            : isRunning || sprintHeld ? runSpeed : walkSpeed;
     }
+
+    private void ReadCrouchInput()
+    {
+        Gamepad gamepad = Gamepad.current;
+        if (gamepad == null)
+            gamepadCrouch = false;
+        else if (canMove && gamepad.rightStickButton.wasPressedThisFrame)
+            gamepadCrouch = !gamepadCrouch;
+
+        Keyboard keyboard = Keyboard.current;
+        IsCrouching = gamepadCrouch || (keyboard != null && keyboard.leftCtrlKey.isPressed);
+    }
+
     private Vector2 ReadMovementInput()
     {
         Vector2 keyboardInput = Vector2.zero;
@@ -214,6 +274,12 @@ public class S_Character_Controller : MonoBehaviour
 
    public void Movement()
     {
+        if (UsesProceduralAnimation)
+        {
+            MoveProcedurally();
+            return;
+        }
+
         if (!canMove || cam == null)
             return;
 
@@ -249,7 +315,77 @@ public class S_Character_Controller : MonoBehaviour
         rigidBody.MovePosition(
             rigidBody.position + velocity * Time.fixedDeltaTime
         );
-    }    
+    }
+
+    private void MoveProcedurally()
+    {
+        float dt = Time.fixedDeltaTime;
+        if (!canMove || cam == null)
+        {
+            PlanarSpeed = 0f;
+            TurnTime = TurnDuration;
+            SetPlanarVelocity(Vector3.zero);
+            return;
+        }
+
+        Vector3 recoil = proceduralAnimation.RecoilVelocity;
+        bool recoiling = recoil.sqrMagnitude > 0.001f;
+        Vector3 direction = MovementDirection;
+        bool moving = direction.sqrMagnitude > 0.001f;
+        Vector3 planarVelocity = Vector3.zero;
+        if (moving && !recoiling)
+        {
+            float targetSpeed = direction.magnitude * speed;
+            float rate = PlanarSpeed < targetSpeed ? acceleration : deceleration;
+            planarVelocity = direction.normalized * Mathf.MoveTowards(PlanarSpeed, targetSpeed, rate * dt);
+            TurnTowardsMovement(direction, dt);
+        }
+        else
+        {
+            TurnTime = TurnDuration;
+        }
+
+        if (recoiling && rigidBody.SweepTest(recoil.normalized, out RaycastHit hit,
+                recoil.magnitude * dt + 0.015f, QueryTriggerInteraction.Ignore))
+        {
+            recoil = recoil.normalized * Mathf.Max(0f, hit.distance - 0.015f) / dt;
+        }
+
+        PlanarSpeed = planarVelocity.magnitude;
+        SetPlanarVelocity(planarVelocity + (recoiling ? recoil : Vector3.zero));
+    }
+
+    private void TurnTowardsMovement(Vector3 direction, float dt)
+    {
+        float targetYaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
+        float currentYaw = rigidBody.rotation.eulerAngles.y;
+        float remaining = Mathf.DeltaAngle(currentYaw, targetYaw);
+        bool newTarget = Mathf.Abs(Mathf.DeltaAngle(movementYaw, targetYaw)) > NewTurnAngle;
+        bool turnFinished = TurnTime >= TurnDuration;
+        movementYaw = targetYaw;
+
+        if ((turnFinished || newTarget) && Mathf.Abs(remaining) > SmallSteeringAngle)
+            TurnTime = 0f;
+
+        float previous = LegTurnProgress(TurnTime);
+        TurnTime = Mathf.Min(TurnTime + dt, TurnDuration);
+        float next = LegTurnProgress(TurnTime);
+        // Avance sur la courbe depuis l'orientation réelle, même si le cap change en cours de virage.
+        float fraction = previous >= 1f
+            ? 1f - Mathf.Exp(-28f * dt)
+            : (next - previous) / (1f - previous);
+        if (fraction > 0f && remaining != 0f)
+            rigidBody.MoveRotation(Quaternion.Euler(0f, currentYaw + remaining * fraction, 0f));
+    }
+
+    private static float LegTurnProgress(float time) =>
+        Mathf.SmoothStep(0f, 1f, (time - LegTurnDelay) / (TurnDuration - LegTurnDelay));
+
+    private void SetPlanarVelocity(Vector3 velocity)
+    {
+        velocity.y = rigidBody.linearVelocity.y;
+        rigidBody.linearVelocity = velocity;
+    }
     public void SeeThroughWalls()
     {
         if (target == null || cam == null)
@@ -289,7 +425,8 @@ public class S_Character_Controller : MonoBehaviour
     {
         if (detected)
         {
-            if (Gamepad.current != null && Gamepad.current.buttonSouth.wasPressedThisFrame || Keyboard.current.fKey.wasPressedThisFrame)
+            if ((Gamepad.current != null && Gamepad.current.buttonSouth.wasPressedThisFrame) ||
+                (Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame))
                 pickedUp = true;
 
             if (!pickedUp)

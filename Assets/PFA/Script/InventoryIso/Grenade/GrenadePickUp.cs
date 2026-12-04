@@ -16,6 +16,7 @@ public class GrenadePickUp : MonoBehaviour
     [SerializeField] private bool destroyAfterPickup = true;
 
     private bool playerInRange;
+    private S_Procedural_Character_Animation playerAnimation;
 
     private void Start()
     {
@@ -46,7 +47,7 @@ public class GrenadePickUp : MonoBehaviour
         {
             Pickup();
         }
-        if(Input.GetKeyDown(KeyCode.V))
+        else if (Input.GetKeyDown(KeyCode.V))
         {
             Pickup();
         }
@@ -58,6 +59,7 @@ public class GrenadePickUp : MonoBehaviour
             return;
 
         playerInRange = true;
+        playerAnimation = other.GetComponentInParent<S_Procedural_Character_Animation>();
 
         if (pickupPanel != null)
         {
@@ -72,6 +74,7 @@ public class GrenadePickUp : MonoBehaviour
             return;
 
         playerInRange = false;
+        playerAnimation = null;
 
         if (pickupPanel != null)
             pickupPanel.gameObject.SetActive(false);
@@ -86,6 +89,9 @@ public class GrenadePickUp : MonoBehaviour
             item,
             amount
         );
+
+        if (added && playerAnimation != null)
+            playerAnimation.PlayPickup(transform.position);
 
         if (added && destroyAfterPickup)
         {

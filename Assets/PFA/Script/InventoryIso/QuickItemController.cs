@@ -1,4 +1,4 @@
-
+using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -12,6 +12,7 @@ public class QuickItemController : MonoBehaviour
 
     private int cloneSlotIndex = -1;
     private DecoyClone activeClone;
+    private Coroutine pendingClone;
 
     private void Update()
     {
@@ -72,7 +73,7 @@ public class QuickItemController : MonoBehaviour
         if (inventory.GetQuickItemAmount() <= 0)
             return;
 
-        if (cloneSlotIndex >= 0 || DecoyClone.IsActive)
+        if (pendingClone != null || cloneSlotIndex >= 0 || DecoyClone.IsActive)
             return;
 
         if (playerDecoyAbility == null)
@@ -83,15 +84,50 @@ public class QuickItemController : MonoBehaviour
             return;
         }
 
-        // C'est PlayerDecoyAbility qui crée le clone.
-        bool activated = playerDecoyAbility.ActivateClone();
+        int slotIndex = inventory.QuickSlotIndex;
+        S_Procedural_Character_Animation animation =
+            playerDecoyAbility.GetComponent<S_Procedural_Character_Animation>();
 
-        if (!activated)
+        if (animation != null && animation.isActiveAndEnabled)
+        {
+            animation.PlayCloneGesture();
+            pendingClone = StartCoroutine(ActivateAtWristContact(inventory, slotIndex, inventory.GetQuickItem()));
+            return;
+        }
+
+        ActivateClone(slotIndex);
+    }
+
+    private IEnumerator ActivateAtWristContact(InventoryManager inventory, int slotIndex, InventoryItem item)
+    {
+        yield return new WaitForSeconds(S_Procedural_Character_Animation.CloneWristContactTime);
+        pendingClone = null;
+
+        if (inventory == null || inventory.QuickSlotIndex != slotIndex ||
+            (S_Camera_Controller.instance != null && S_Camera_Controller.instance.robotMode))
+            yield break;
+
+        InventorySlotData slot = inventory.GetSlot(slotIndex);
+        if (slot != null && !slot.IsEmpty && slot.item == item)
+            ActivateClone(slotIndex);
+    }
+
+    private void ActivateClone(int slotIndex)
+    {
+        if (playerDecoyAbility == null || !playerDecoyAbility.ActivateClone())
             return;
 
-        // Mémorise le clone et son slot d'inventaire.
         activeClone = playerDecoyAbility.ActiveClone;
-        cloneSlotIndex = inventory.QuickSlotIndex;
+        cloneSlotIndex = slotIndex;
+    }
+
+    private void OnDisable()
+    {
+        if (pendingClone == null)
+            return;
+
+        StopCoroutine(pendingClone);
+        pendingClone = null;
     }
 
     private void FinishClone(InventoryManager inventory)

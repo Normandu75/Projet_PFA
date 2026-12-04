@@ -16,6 +16,7 @@ public class HealthPickup : MonoBehaviour
     [SerializeField] private bool destroyAfterPickup = true;
 
     private bool playerInRange;
+    private S_Procedural_Character_Animation playerAnimation;
 
     private void Start()
     {
@@ -35,9 +36,8 @@ public class HealthPickup : MonoBehaviour
         if (!playerInRange)
             return;
 
-        // Bouton A Xbox / Button South
-        if (Gamepad.current != null &&
-            Gamepad.current.buttonSouth.wasPressedThisFrame)
+        if ((Gamepad.current != null && Gamepad.current.buttonSouth.wasPressedThisFrame) ||
+            (playerAnimation != null && Keyboard.current != null && Keyboard.current.vKey.wasPressedThisFrame))
         {
             Pickup();
         }
@@ -49,6 +49,7 @@ public class HealthPickup : MonoBehaviour
             return;
 
         playerInRange = true;
+        playerAnimation = other.GetComponentInParent<S_Procedural_Character_Animation>();
 
         if (pickupPanel != null)
         {
@@ -65,6 +66,7 @@ public class HealthPickup : MonoBehaviour
             return;
 
         playerInRange = false;
+        playerAnimation = null;
 
         if (pickupPanel != null)
             pickupPanel.gameObject.SetActive(false);
@@ -79,6 +81,9 @@ public class HealthPickup : MonoBehaviour
             item,
             amount
         );
+
+        if (added && playerAnimation != null)
+            playerAnimation.PlayPickup(transform.position);
 
         if (added && destroyAfterPickup)
             Destroy(gameObject);

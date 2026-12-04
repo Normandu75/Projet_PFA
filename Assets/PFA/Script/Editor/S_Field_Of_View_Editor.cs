@@ -8,7 +8,7 @@ public class S_Field_Of_View_Editor : Editor
     {
         S_Field_Of_View fow = (S_Field_Of_View)target;
 
-        Vector3 origin = fow.transform.position;
+        Vector3 origin = fow.ViewOrigin;
         Vector3 forward = fow.ViewDirection.normalized;
         Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
 
@@ -19,7 +19,7 @@ public class S_Field_Of_View_Editor : Editor
 
         Vector3 up = Vector3.Cross(forward, right).normalized;
 
-        float halfAngle = Mathf.Clamp(fow.viewAngle, 0f, 179f) * 0.5f * Mathf.Deg2Rad;
+        float halfAngle = Mathf.Clamp(fow.ViewAngle, 0f, 179f) * 0.5f * Mathf.Deg2Rad;
         float endRadius = Mathf.Tan(halfAngle) * fow.viewRadius;
 
         Handles.color = Color.white;
