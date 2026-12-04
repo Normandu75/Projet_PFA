@@ -1017,7 +1017,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1070850512392821563, guid: c7e83023d4e612346884d51fd9ffc7d6, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 27.31
+      value: 27.54
       objectReference: {fileID: 0}
     - target: {fileID: 1070850512392821563, guid: c7e83023d4e612346884d51fd9ffc7d6, type: 3}
       propertyPath: m_LocalPosition.z
@@ -1140,7 +1140,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1070850512392821563, guid: c7e83023d4e612346884d51fd9ffc7d6, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 27.31
+      value: 27.54
       objectReference: {fileID: 0}
     - target: {fileID: 1070850512392821563, guid: c7e83023d4e612346884d51fd9ffc7d6, type: 3}
       propertyPath: m_LocalPosition.z
@@ -3463,7 +3463,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8053121967519160956, guid: 42a3ac84d712974409a7256def885807, type: 3}
       propertyPath: runSpeed
-      value: 4.25
+      value: 6
       objectReference: {fileID: 0}
     - target: {fileID: 8053121967519160956, guid: 42a3ac84d712974409a7256def885807, type: 3}
       propertyPath: walkSpeed
@@ -5372,7 +5372,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &619128418
 Transform:
   m_ObjectHideFlags: 0
@@ -7381,7 +7381,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1070850512392821563, guid: c7e83023d4e612346884d51fd9ffc7d6, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 27.31
+      value: 27.54
       objectReference: {fileID: 0}
     - target: {fileID: 1070850512392821563, guid: c7e83023d4e612346884d51fd9ffc7d6, type: 3}
       propertyPath: m_LocalPosition.z
@@ -8894,7 +8894,7 @@ Transform:
   m_GameObject: {fileID: 1076593482}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: -48.1, y: 0.34372997, z: -1.1}
+  m_LocalPosition: {x: -59.27, y: 0.34372997, z: -1.1}
   m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
   m_ConstrainProportionsScale: 1
   m_Children:
@@ -11414,7 +11414,7 @@ Transform:
   m_GameObject: {fileID: 1432913666}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: -19.26, y: 0.34372997, z: 0.51}
+  m_LocalPosition: {x: -27.72, y: 0.34372997, z: -0.58}
   m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
   m_ConstrainProportionsScale: 1
   m_Children:
@@ -11746,7 +11746,7 @@ Transform:
   m_GameObject: {fileID: 1475969415}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -60.87, y: 0.34, z: 29.14}
+  m_LocalPosition: {x: -60.87, y: 0.34, z: 16.54}
   m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
   m_ConstrainProportionsScale: 1
   m_Children:
@@ -14020,7 +14020,7 @@ Transform:
   m_GameObject: {fileID: 1829934466}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: -36.8003, y: -0.83, z: 22.416943}
+  m_LocalPosition: {x: -23.26, y: -0.83, z: 23.27}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -14074,7 +14074,7 @@ Transform:
   m_GameObject: {fileID: 1869323048}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -9.8, y: 0.34, z: -0}
+  m_LocalPosition: {x: -11.49, y: 0.34, z: -0}
   m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
   m_ConstrainProportionsScale: 1
   m_Children:
@@ -14204,7 +14204,7 @@ Transform:
   m_GameObject: {fileID: 1883096301}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: -55.58, y: 0.34372997, z: 17.5}
+  m_LocalPosition: {x: -60.95, y: 0.34372997, z: 20.51}
   m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
   m_ConstrainProportionsScale: 1
   m_Children:
@@ -15311,20 +15311,24 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 6769663297323006688, guid: 50223a41c90070a41b6b383b4e403f4e, type: 3}
+      propertyPath: attackDamage
+      value: 34
+      objectReference: {fileID: 0}
+    - target: {fileID: 6769663297323006688, guid: 50223a41c90070a41b6b383b4e403f4e, type: 3}
       propertyPath: attackCooldown
-      value: 0.35
+      value: 0.75
       objectReference: {fileID: 0}
     - target: {fileID: 6769663297323006688, guid: 50223a41c90070a41b6b383b4e403f4e, type: 3}
       propertyPath: loseTargetTime
-      value: 1.55
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 6769663297323006688, guid: 50223a41c90070a41b6b383b4e403f4e, type: 3}
       propertyPath: detectionRadius
-      value: 4.5
+      value: 4
       objectReference: {fileID: 0}
     - target: {fileID: 6769663297323006688, guid: 50223a41c90070a41b6b383b4e403f4e, type: 3}
       propertyPath: attackAnimDuration
-      value: 0.35
+      value: 0.55
       objectReference: {fileID: 0}
     - target: {fileID: 6769663297323006688, guid: 50223a41c90070a41b6b383b4e403f4e, type: 3}
       propertyPath: detectionDecayTime
