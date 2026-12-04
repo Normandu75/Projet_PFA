@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -15,7 +16,7 @@ public class GrenadePickUp : MonoBehaviour
     [Header("Interaction")]
     [SerializeField] private bool destroyAfterPickup = true;
 
-    private bool playerInRange;
+    private readonly HashSet<Collider> playerColliders = new HashSet<Collider>();
     private S_Procedural_Character_Animation playerAnimation;
 
     private void Start()
@@ -38,7 +39,7 @@ public class GrenadePickUp : MonoBehaviour
             return;
         }
 
-        if (!playerInRange)
+        if (playerColliders.Count == 0)
             return;
 
         // Bouton A Xbox / Button South
@@ -55,10 +56,12 @@ public class GrenadePickUp : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
-        if (!other.CompareTag("Player"))
+        if (!isActiveAndEnabled || !other.CompareTag("Player") ||
+            !playerColliders.Add(other) || playerColliders.Count != 1)
+        {
             return;
+        }
 
-        playerInRange = true;
         playerAnimation = other.GetComponentInParent<S_Procedural_Character_Animation>();
 
         if (pickupPanel != null)
@@ -70,10 +73,18 @@ public class GrenadePickUp : MonoBehaviour
 
     private void OnTriggerExit(Collider other)
     {
-        if (!other.CompareTag("Player"))
-            return;
+        if (playerColliders.Remove(other) && playerColliders.Count == 0)
+            HidePickupPanel();
+    }
 
-        playerInRange = false;
+    private void OnDisable()
+    {
+        playerColliders.Clear();
+        HidePickupPanel();
+    }
+
+    private void HidePickupPanel()
+    {
         playerAnimation = null;
 
         if (pickupPanel != null)

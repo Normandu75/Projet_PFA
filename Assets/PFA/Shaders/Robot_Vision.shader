@@ -23,6 +23,8 @@ Shader "Hidden/ProjetPFA/RobotVision"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
 
+            TEXTURE2D_X(_ExemptionMask);
+
             CBUFFER_START(UnityPerMaterial)
                 float4 _RobotOriginRange;
                 float4 _RobotDirectionCone;
@@ -79,6 +81,9 @@ Shader "Hidden/ProjetPFA/RobotVision"
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 float2 uv = input.positionCS.xy / GetScaledScreenParams().xy;
+                if (SAMPLE_TEXTURE2D_X(_ExemptionMask, sampler_PointClamp, UnityStereoTransformScreenSpaceTex(uv)).r > 0.0h)
+                    return 1.0h;
+
                 float depth = SampleSceneDepth(uv);
 
                 #if UNITY_REVERSED_Z
@@ -93,6 +98,55 @@ Shader "Hidden/ProjetPFA/RobotVision"
                 float3 positionWS = ComputeWorldSpacePosition(uv, depth, UNITY_MATRIX_I_VP);
                 half visibility = max(RobotBeam(positionWS), CharacterHalo(positionWS));
                 return half4(visibility, visibility, visibility, 1.0h);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "VisionExemptionMask"
+            ZWrite Off
+            ZTest Always
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex MaskVertex
+            #pragma fragment MaskFragment
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+
+            struct Attributes
+            {
+                float3 positionOS : POSITION;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                UNITY_VERTEX_OUTPUT_STEREO
+            };
+
+            Varyings MaskVertex(Attributes input)
+            {
+                Varyings output;
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
+                output.positionCS = TransformObjectToHClip(input.positionOS);
+                return output;
+            }
+
+            half MaskFragment(Varyings input) : SV_Target
+            {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                float2 uv = input.positionCS.xy / GetScaledScreenParams().xy;
+                float depth = SampleSceneDepth(uv);
+                #if UNITY_REVERSED_Z
+                    clip(input.positionCS.z - depth + 0.000002);
+                #else
+                    clip(depth - input.positionCS.z + 0.000002);
+                #endif
+                return 1.0h;
             }
             ENDHLSL
         }
