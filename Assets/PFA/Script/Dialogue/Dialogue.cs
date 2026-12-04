@@ -1,6 +1,7 @@
 using UnityEngine;
 using TMPro;
 using System.Collections;
+using UnityEngine.InputSystem;
 
 public class Dialogue : MonoBehaviour
 {
@@ -18,7 +19,7 @@ public class Dialogue : MonoBehaviour
 
     void Update()       //Vérifie si le joueur a cliqué pour passer à la ligne suivante
     {
-        if (Input.GetMouseButtonDown(0))
+        if (Input.GetMouseButtonDown(0) || Gamepad.current.buttonSouth.wasPressedThisFrame)
         {
             if (textComponent.text == lines[index])
             {
