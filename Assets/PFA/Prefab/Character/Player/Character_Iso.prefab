@@ -195,6 +195,9 @@ MonoBehaviour:
   canRun: 1
   walkSpeed: 1.95
   runSpeed: 3
+  crouchSpeed: 0.935
+  acceleration: 12
+  deceleration: 16
   rotationSpeed: 720
   rigidBody: {fileID: 0}
   cam: {fileID: 0}
@@ -414,11 +417,14 @@ MonoBehaviour:
   robotTarget: {fileID: 0}
   distance: 0
   height: 0
-  rotationSpeed: 50
+  orbitStepDuration: 0.25
   orbitAngle: 0
   robotMode: 0
+  Quick: {fileID: 0}
   maxSurfaceNormalAngle: 20
   surfaceCheckDistance: 3
+  image: {fileID: 0}
+  cameraFadeDuration: 0.25
   cameraDamping: {x: 0.35, y: 0.45, z: 0.35}
   targetZoom: 8.5
   zoomSmoothTime: 0.2
