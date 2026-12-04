@@ -27,8 +27,8 @@ public class QuickItemController : MonoBehaviour
             FinishClone(inventory);
         }
 
-        if (S_Camera_Controller.instance != null &&
-            S_Camera_Controller.instance.robotMode)
+        if ((S_Camera_Controller.instance != null && S_Camera_Controller.instance.robotMode) ||
+            (PlayerStealth.Instance != null && PlayerStealth.Instance.ControlsLocked))
         {
             return;
         }

@@ -9,6 +9,8 @@ public class S_Character_Controller : MonoBehaviour
     private const float LegTurnDelay = 0.085f;
     private const float SmallSteeringAngle = 4f;
     private const float NewTurnAngle = 35f;
+    private const float CrateContactDistance = 0.07f;
+    private const float MinPushAlignment = 0.25f;
 
     [System.Serializable]
     public class LayerDetectionEntry
@@ -82,18 +84,26 @@ public class S_Character_Controller : MonoBehaviour
     private S_Procedural_Character_Animation proceduralAnimation;
     private bool gamepadCrouch;
     private float movementYaw;
+    private S_Pushable_Crate touchingCrate;
+    private Vector3 crateContactNormal;
+    private double crateContactTime = double.NegativeInfinity;
+    private Vector3 pushSurfaceNormal;
 
     public bool UsesProceduralAnimation =>
         proceduralAnimation != null && proceduralAnimation.isActiveAndEnabled;
     public bool IsCrouching { get; private set; }
     public float PlanarSpeed { get; private set; }
     public float TurnTime { get; private set; } = TurnDuration;
+    public S_Pushable_Crate PushedCrate { get; private set; }
+    public Vector3 PushSurfaceNormal => pushSurfaceNormal;
+    private PlayerStealth stealth;
+    private bool AllowsMovement => canMove && (stealth == null || !stealth.ControlsLocked);
 
     public Vector3 MovementDirection
     {
         get
         {
-            if (!canMove || cam == null)
+            if (!AllowsMovement || cam == null)
                 return Vector3.zero;
 
             Vector3 forward = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
@@ -124,6 +134,7 @@ public class S_Character_Controller : MonoBehaviour
         target = GameObject.Find("See_Thrg_Wall");
         characterAnimation = GetComponentInChildren<S_Animation>(true);
         proceduralAnimation = GetComponent<S_Procedural_Character_Animation>();
+        stealth = GetComponent<PlayerStealth>();
     }
 
     void Start()
@@ -154,14 +165,15 @@ public class S_Character_Controller : MonoBehaviour
 
         if (UsesProceduralAnimation)
         {
-            bool stopped = !canMove || movementInput == Vector2.zero || PlanarSpeed < 0.12f;
+            bool scriptedStep = stealth != null && stealth.ControlsLocked && stealth.StepSpeed > 0.12f;
+            bool stopped = !scriptedStep && (!AllowsMovement || movementInput == Vector2.zero || PlanarSpeed < 0.12f);
             string gait = stopped ? "Idle" :
-                PlanarSpeed > (walkSpeed + runSpeed) * 0.5f ? "Run" : "Walking";
+                !scriptedStep && PlanarSpeed > (walkSpeed + runSpeed) * 0.5f ? "Run" : "Walking";
             characterAnimation.ChangeAnim(gait, stopped ? 0.10f : 0.18f, fixedTime: true);
             return;
         }
 
-        if (!canMove || cam == null || movementInput.sqrMagnitude < 0.001f)
+        if (!AllowsMovement || cam == null || movementInput.sqrMagnitude < 0.001f)
         {
             characterAnimation.ChangeAnim("Idle");
             return;
@@ -189,7 +201,7 @@ public class S_Character_Controller : MonoBehaviour
 
     public void run()
     {
-        if (!canMove || !canRun || cam == null || (UsesProceduralAnimation && IsCrouching) ||
+        if (!AllowsMovement || !canRun || cam == null || (UsesProceduralAnimation && IsCrouching) ||
             movementInput.sqrMagnitude < 0.001f)
         {
             isRunning = false;
@@ -201,7 +213,7 @@ public class S_Character_Controller : MonoBehaviour
         }
     
         Keyboard keyboard = Keyboard.current;
-        bool sprintHeld = UsesProceduralAnimation && canMove && canRun &&
+        bool sprintHeld = UsesProceduralAnimation && AllowsMovement && canRun &&
             keyboard != null && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
         speed = UsesProceduralAnimation && IsCrouching
             ? crouchSpeed
@@ -213,7 +225,7 @@ public class S_Character_Controller : MonoBehaviour
         Gamepad gamepad = Gamepad.current;
         if (gamepad == null)
             gamepadCrouch = false;
-        else if (canMove && gamepad.rightStickButton.wasPressedThisFrame)
+        else if (AllowsMovement && gamepad.rightStickButton.wasPressedThisFrame)
             gamepadCrouch = !gamepadCrouch;
 
         Keyboard keyboard = Keyboard.current;
@@ -274,6 +286,14 @@ public class S_Character_Controller : MonoBehaviour
 
    public void Movement()
     {
+        if (stealth != null && stealth.ControlsLocked)
+        {
+            PushedCrate = null;
+            PlanarSpeed = stealth.StepSpeed;
+            TurnTime = TurnDuration;
+            return;
+        }
+
         if (UsesProceduralAnimation)
         {
             MoveProcedurally();
@@ -320,6 +340,7 @@ public class S_Character_Controller : MonoBehaviour
     private void MoveProcedurally()
     {
         float dt = Time.fixedDeltaTime;
+        PushedCrate = null;
         if (!canMove || cam == null)
         {
             PlanarSpeed = 0f;
@@ -337,7 +358,12 @@ public class S_Character_Controller : MonoBehaviour
         {
             float targetSpeed = direction.magnitude * speed;
             float rate = PlanarSpeed < targetSpeed ? acceleration : deceleration;
-            planarVelocity = direction.normalized * Mathf.MoveTowards(PlanarSpeed, targetSpeed, rate * dt);
+            Vector3 heading = direction.normalized;
+            float requestedSpeed = Mathf.MoveTowards(PlanarSpeed, targetSpeed, rate * dt);
+            PushedCrate = FindPushableCrate(heading, out pushSurfaceNormal);
+            if (PushedCrate != null)
+                requestedSpeed = PushedCrate.Push(heading);
+            planarVelocity = heading * requestedSpeed;
             TurnTowardsMovement(direction, dt);
         }
         else
@@ -351,8 +377,63 @@ public class S_Character_Controller : MonoBehaviour
             recoil = recoil.normalized * Mathf.Max(0f, hit.distance - 0.015f) / dt;
         }
 
-        PlanarSpeed = planarVelocity.magnitude;
+        PlanarSpeed = PushedCrate != null
+            ? Mathf.Clamp(Vector3.Dot(rigidBody.linearVelocity, direction.normalized), 0f, planarVelocity.magnitude)
+            : planarVelocity.magnitude;
         SetPlanarVelocity(planarVelocity + (recoiling ? recoil : Vector3.zero));
+    }
+
+    private S_Pushable_Crate FindPushableCrate(Vector3 heading, out Vector3 surfaceNormal)
+    {
+        surfaceNormal = Vector3.zero;
+        // Le sweep anticipe le premier contact. Les contacts physiques prennent le relais
+        // si la caisse et le joueur se touchent déjà.
+        if (rigidBody.SweepTest(heading, out RaycastHit hit, CrateContactDistance, QueryTriggerInteraction.Ignore) &&
+            hit.rigidbody != null && hit.rigidbody.TryGetComponent(out S_Pushable_Crate hitCrate) &&
+            hitCrate.isActiveAndEnabled && Vector3.Dot(heading, -hit.normal) > MinPushAlignment)
+        {
+            surfaceNormal = hit.normal;
+            return hitCrate;
+        }
+
+        if (touchingCrate != null && touchingCrate.isActiveAndEnabled &&
+            Time.fixedTimeAsDouble - crateContactTime <= Time.fixedDeltaTime * 1.5 &&
+            Vector3.Dot(heading, -crateContactNormal) > MinPushAlignment)
+        {
+            surfaceNormal = crateContactNormal;
+            return touchingCrate;
+        }
+
+        return null;
+    }
+
+    private void OnCollisionEnter(Collision collision) => RememberCrateContact(collision);
+
+    private void OnCollisionStay(Collision collision) => RememberCrateContact(collision);
+
+    private void RememberCrateContact(Collision collision)
+    {
+        if (!UsesProceduralAnimation || collision.rigidbody == null ||
+            !collision.rigidbody.TryGetComponent(out S_Pushable_Crate crate))
+            return;
+
+        Vector3 heading = MovementDirection.normalized;
+        double now = Time.fixedTimeAsDouble;
+        float bestAlignment = crateContactTime == now
+            ? Mathf.Max(MinPushAlignment, Vector3.Dot(heading, -crateContactNormal))
+            : MinPushAlignment;
+        for (int i = 0; i < collision.contactCount; i++)
+        {
+            Vector3 normal = collision.GetContact(i).normal;
+            float alignment = Vector3.Dot(heading, -normal);
+            if (alignment <= bestAlignment)
+                continue;
+
+            touchingCrate = crate;
+            crateContactNormal = normal;
+            crateContactTime = now;
+            bestAlignment = alignment;
+        }
     }
 
     private void TurnTowardsMovement(Vector3 direction, float dt)

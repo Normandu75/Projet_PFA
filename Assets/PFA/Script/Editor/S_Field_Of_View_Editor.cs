@@ -19,7 +19,7 @@ public class S_Field_Of_View_Editor : Editor
 
         Vector3 up = Vector3.Cross(forward, right).normalized;
 
-        float halfAngle = Mathf.Clamp(fow.ViewAngle, 0f, 179f) * 0.5f * Mathf.Deg2Rad;
+        float halfAngle = Mathf.Clamp(fow.BeamAngle, 0f, 179f) * 0.5f * Mathf.Deg2Rad;
         float endRadius = Mathf.Tan(halfAngle) * fow.viewRadius;
 
         Handles.color = Color.white;

@@ -1464,10 +1464,10 @@ public class RuntimeInventoryUI : MonoBehaviour
             S_Character_Controller.instance.canMove = false;
 
             // Stoppe immédiatement le mouvement actuel
-            if (S_Character_Controller.instance.rigidBody != null)
+            Rigidbody body = S_Character_Controller.instance.rigidBody;
+            if (body != null && !body.isKinematic)
             {
-                S_Character_Controller.instance.rigidBody.linearVelocity =
-                    Vector3.zero;
+                body.linearVelocity = Vector3.zero;
             }
         }
 

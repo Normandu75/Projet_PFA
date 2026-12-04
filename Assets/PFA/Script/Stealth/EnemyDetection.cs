@@ -1,147 +1,91 @@
 using UnityEngine;
 
-
 public class EnemyDetection : MonoBehaviour
 {
     [Header("Cône de détection")]
-    [SerializeField] private Transform eyePoint;      // origine des raycasts (hauteur des yeux)
-    [SerializeField] private float viewAngle = 70f;    // angle total du cône (en degrés)
+    [SerializeField] private Transform eyePoint;
+    [SerializeField] private float viewAngle = 70f;
     [SerializeField] private float viewDistance = 12f;
-    [SerializeField] private LayerMask obstacleMask;   // murs / portes qui bloquent la vue
+    [SerializeField] private LayerMask obstacleMask;
 
-    private Transform _ally;
-    private Transform _player;
+    private Transform player;
 
     public float ViewAngle => viewAngle;
     public float ViewDistance => viewDistance;
     public Vector3 EyePosition => eyePoint != null ? eyePoint.position : transform.position;
-
-    private void Awake()
+    public Transform Player => FindPlayer();
+    public PlayerStealth PlayerCover
     {
-        // FindAlly();
-        FindPlayer();
-        if (eyePoint == null) eyePoint = transform;
+        get
+        {
+            PlayerStealth cover = PlayerStealth.Instance;
+            return cover != null && cover.transform == Player ? cover : null;
+        }
     }
 
     private Transform FindPlayer()
     {
-        if (DecoyClone.IsActive)
-            return _player;
-
-        if (_player != null)
-            return _player;
+        if (player != null)
+            return player;
 
         if (PlayerStealth.Instance != null)
+            player = PlayerStealth.Instance.transform;
+        else
         {
-            _player = PlayerStealth.Instance.transform;
-            return _player;
+            GameObject playerObject = GameObject.FindGameObjectWithTag("Player");
+            if (playerObject != null)
+                player = playerObject.transform;
+            else if (FindAnyObjectByType<S_HealthBar>() is S_HealthBar health)
+                player = health.transform;
         }
-
-        GameObject playerObject = GameObject.FindGameObjectWithTag("Player");
-        if (playerObject != null)
-        {
-            _player = playerObject.transform;
-            return _player;
-        }
-
-        S_HealthBar healthBar = FindAnyObjectByType<S_HealthBar>();
-        if (healthBar != null)
-        {
-            _player = healthBar.transform;
-            return _player;
-        }
-
-        return _player;
+        return player;
     }
 
-    // private Transform FindAlly()
-    // {
-    //     if (_ally != null)
-    //         return _ally;
-
-    //     GameObject allyObject = GameObject.FindGameObjectWithTag("Ally");
-    //     if (allyObject != null)
-    //     {
-    //         _ally = allyObject.transform;
-    //         return _ally;
-    //     }
-
-    //     S_Robot_Controller robotController =
-    //         FindAnyObjectByType<S_Robot_Controller>();
-    //     if (robotController != null)
-    //     {
-    //         _ally = robotController.transform;
-    //         return _ally;
-    //     }
-
-    //     S_Control_Ally allyController =
-    //         FindAnyObjectByType<S_Control_Ally>();
-    //     if (allyController != null)
-    //         _ally = allyController.transform;
-
-    //     return _ally;
-    // }
-
-    /// <summary>Vrai si le point est dans l'angle ET dans la distance du cône (sans check de mur).</summary>
     public bool IsPointInCone(Vector3 point)
     {
-        Vector3 toPoint = point - EyePosition;
-        toPoint.y = 0f;
-        float distance = toPoint.magnitude;
-        if (distance > viewDistance) return false;
-
-        float angle = Vector3.Angle(transform.forward, toPoint);
-        return angle <= viewAngle * 0.5f;
+        Vector3 direction = point - EyePosition;
+        direction.y = 0f;
+        return direction.sqrMagnitude <= viewDistance * viewDistance &&
+            Vector3.Angle(transform.forward, direction) <= viewAngle * 0.5f;
     }
 
-    /// <summary>Vrai si rien (mur) ne bloque la ligne entre l'ennemi et le point.</summary>
     public bool HasLineOfSight(Vector3 point)
     {
-        Vector3 origin = EyePosition;
-        Vector3 direction = point - origin;
-        float distance = direction.magnitude;
-
-        if (Physics.Raycast(origin, direction.normalized, out RaycastHit hit, distance, obstacleMask))
-        {
-            // Un obstacle est touché avant d'atteindre le point -> vue bloquée.
-            return false;
-        }
-        return true;
+        Vector3 direction = point - EyePosition;
+        return !Physics.Raycast(EyePosition, direction, direction.magnitude,
+            obstacleMask, QueryTriggerInteraction.Ignore);
     }
 
-
-    // public bool CanSeeAlly(out Vector3 allyPosition)
-    // {
-    //     allyPosition = default;
-    //     Transform ally = FindAlly();
-    //     if (ally == null) return false;
-    //     if (DecoyClone.IsActive && ally == FindPlayer())
-    //     return false;
-    //     return CanSeeTarget(ally, out allyPosition);
-    // }
+    public Vector3 GetPlayerSightPoint(Transform target)
+    {
+        PlayerStealth cover = PlayerCover;
+        return cover == null ? target.position :
+            target.position + Vector3.up * (cover.IsCrouched ? -0.15f : 0.25f);
+    }
 
     public bool CanSeePlayer(out Vector3 playerPosition)
     {
         playerPosition = default;
-        if (DecoyClone.IsActive)
-        return false;
-        Transform player = FindPlayer();
-        if (player == null) return false;
+        Transform target = Player;
+        PlayerStealth cover = PlayerCover;
+        if (target == null || DecoyClone.IsActive || (cover != null && cover.IsHidden))
+            return false;
 
-        return CanSeeTarget(player, out playerPosition);
+        Vector3 sightPoint = GetPlayerSightPoint(target);
+        if (!IsPointInCone(sightPoint) || !HasLineOfSight(sightPoint))
+            return false;
+
+        playerPosition = target.position;
+        return true;
     }
 
     public bool CanSeeTarget(Transform target, out Vector3 targetPosition)
     {
         targetPosition = default;
-        if (target == null) return false;
-        if (!IsPointInCone(target.position)) return false;
-        if (!HasLineOfSight(target.position)) return false;
+        if (target == null || !IsPointInCone(target.position) || !HasLineOfSight(target.position))
+            return false;
 
         targetPosition = target.position;
         return true;
     }
-    
-    // public Transform Ally => FindAlly();
-    public Transform Player => FindPlayer();
 }

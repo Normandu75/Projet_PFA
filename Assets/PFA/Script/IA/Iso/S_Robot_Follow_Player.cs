@@ -1,7 +1,8 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 
-[RequireComponent(typeof(NavMeshAgent))]
+[RequireComponent(typeof(Rigidbody))]
 [DisallowMultipleComponent, DefaultExecutionOrder(100)]
 public class S_Robot_Follow_Player : MonoBehaviour
 {
@@ -9,259 +10,211 @@ public class S_Robot_Follow_Player : MonoBehaviour
         Quaternion.Euler(0f, 90f, 0f)
         * Quaternion.Euler(-90f, 0f, 0f);
 
-    [Header("Following")]
-    [SerializeField, Min(0f)] float destinationRefreshInterval = 0.2f;
-    [SerializeField, Min(0f)] float navMeshSampleDistance = 2f;
+    [SerializeField, Min(0.01f)] private float yawSmoothTime = 0.12f;
 
-    NavMeshAgent agent;
-    Rigidbody body;
-    Transform player;
-    Transform followTarget;
-    Transform startPosition;
-    bool following;
-    bool initialized;
-    bool hasPlacedAtStartPosition;
-    bool hasWarnedAboutNavMesh;
-    bool hasWarnedAboutDestination;
-    float nextDestinationUpdateTime;
-    float visualHeightOffset;
-    float relativeYawOffset;
-    float followYaw;
+    private readonly List<Collider> companionColliders = new List<Collider>();
+    private Rigidbody body;
+    private S_Procedural_Robot_Movement robotMovement;
+    private Transform player;
+    private Vector3 followOffset;
+    private bool following;
+    private bool initialized;
+    private bool attached;
+    private RigidbodyInterpolation controlledInterpolation;
+    private CollisionDetectionMode controlledCollisionMode;
+    private Vector3 previousPosition;
+    private float followYaw;
+    private float currentYaw;
+    private float yawVelocity;
 
-    public bool IsFollowing => following;
-    public float FollowYaw => Mathf.DeltaAngle(0f, followYaw + relativeYawOffset);
-    public Vector3 MovementVelocity => following && agent != null && agent.enabled && agent.isOnNavMesh
-        ? agent.velocity
-        : Vector3.zero;
+    public bool IsFollowing => following && isActiveAndEnabled && player != null;
+    public Vector3 MovementVelocity { get; private set; }
+    public Vector3 FollowHeading => Quaternion.AngleAxis(currentYaw, Vector3.up) * Vector3.forward;
 
-    void Awake()
+    private void Awake()
     {
-        agent = GetComponent<NavMeshAgent>();
         body = GetComponent<Rigidbody>();
+        robotMovement = GetComponent<S_Procedural_Robot_Movement>();
+
+        // Les scènes existantes peuvent encore contenir l'agent de navigation.
+        if (TryGetComponent(out NavMeshAgent agent))
+            agent.enabled = false;
     }
 
-    void Start()
+    private void Start()
     {
         initialized = true;
-        if (following)
-            EnableFollowing(true);
+        if (IsFollowing)
+            AttachToPlayer();
     }
 
-    void Update()
+    private void OnEnable()
     {
-        if (!following || !agent.enabled || !agent.isOnNavMesh || followTarget == null)
-            return;
-
-        if (Time.time < nextDestinationUpdateTime)
-            return;
-
-        nextDestinationUpdateTime = Time.time + destinationRefreshInterval;
-        if (!NavMesh.SamplePosition(
-                followTarget.position,
-                out NavMeshHit targetHit,
-                navMeshSampleDistance,
-                agent.areaMask))
-        {
-            if (!hasWarnedAboutDestination)
-            {
-                Debug.LogWarning("S_Robot_Follow_Player : Robot_Pos est trop loin du NavMesh pour être suivi.", this);
-                hasWarnedAboutDestination = true;
-            }
-
-            return;
-        }
-
-        if (!agent.SetDestination(targetHit.position) && !hasWarnedAboutDestination)
-        {
-            Debug.LogWarning(
-                "S_Robot_Follow_Player : le NavMeshAgent n'a pas accepté la destination de Robot_Pos.",
-                this);
-            hasWarnedAboutDestination = true;
-        }
+        if (initialized && IsFollowing)
+            AttachToPlayer();
     }
 
-    void LateUpdate()
+    private void OnDisable()
     {
-        if (!following || !agent.enabled || !agent.isOnNavMesh)
-            return;
-
-        transform.SetPositionAndRotation(
-            agent.nextPosition + Vector3.up * visualHeightOffset,
-            GetFollowRotation());
+        if (attached && body != null)
+            ReleaseToRobotMode(transform.position);
     }
 
-    public void Configure(Transform playerTransform, Transform initialPosition)
+    private void LateUpdate()
+    {
+        if (!IsFollowing)
+            return;
+
+        Vector3 position = player.position + followOffset;
+        float dt = Time.deltaTime;
+        MovementVelocity = dt > 0f ? (position - previousPosition) / dt : Vector3.zero;
+        previousPosition = position;
+
+        if (dt > 0f)
+            currentYaw = Mathf.SmoothDampAngle(currentYaw, followYaw, ref yawVelocity, yawSmoothTime);
+
+        // Le repère reste fixe dans le monde lorsque le personnage pivote.
+        transform.SetPositionAndRotation(position, GetFollowRotation());
+    }
+
+    public void Configure(Transform playerTransform, Transform anchor)
     {
         player = playerTransform;
-        followTarget = initialPosition != null ? initialPosition : playerTransform;
-        startPosition = initialPosition;
-        followYaw = GetPlayerYaw();
+        if (player == null)
+            return;
+
+        followOffset = anchor != null ? anchor.position - player.position : Vector3.zero;
+        SetFollowYaw(player.eulerAngles.y);
     }
 
     public void SetFollowing(bool shouldFollow)
     {
+        if (following == shouldFollow)
+            return;
+
         following = shouldFollow;
-        if (!initialized)
-            return;
-
-        if (following)
-            EnableFollowing(!hasPlacedAtStartPosition);
-        else
-            DisableFollowing();
-    }
-
-    public void RotateRelativeYaw(float deltaYaw)
-    {
-        if (!following)
-            return;
-
-        relativeYawOffset = Mathf.DeltaAngle(0f, relativeYawOffset + deltaYaw);
+        if (initialized && IsFollowing)
+            AttachToPlayer();
+        else if (attached)
+            ReleaseToRobotMode(FindControlPosition());
     }
 
     public void SetFollowYaw(float yaw)
     {
         followYaw = Mathf.DeltaAngle(0f, yaw);
-        relativeYawOffset = 0f;
     }
 
-    public void ResetRelativeYaw()
+    private void AttachToPlayer()
     {
-        relativeYawOffset = 0f;
-    }
+        controlledInterpolation = body.interpolation;
+        controlledCollisionMode = body.collisionDetectionMode;
 
-    void EnableFollowing(bool placeAtStartPosition)
-    {
-        if (followTarget == null)
-        {
-            Debug.LogError("S_Robot_Follow_Player : Robot_Pos ou le personnage à suivre n'est pas assigné.", this);
-            following = false;
-            return;
-        }
-
-        Vector3 desiredPosition = placeAtStartPosition && startPosition != null
-            ? startPosition.position
-            : transform.position;
-
-        bool hasStartPosition = NavMesh.SamplePosition(
-            desiredPosition,
-            out NavMeshHit startHit,
-            navMeshSampleDistance,
-            agent.areaMask);
-        if (!hasStartPosition && NavMesh.SamplePosition(
-                followTarget.position,
-                out NavMeshHit followTargetHit,
-                navMeshSampleDistance,
-                agent.areaMask))
-        {
-            startHit = followTargetHit;
-            hasStartPosition = true;
-        }
-
-        if (!hasStartPosition)
-        {
-            if (!hasWarnedAboutNavMesh)
-            {
-                Debug.LogError(
-                    "S_Robot_Follow_Player : aucun NavMesh trouvé près du robot. Vérifie que le NavMesh est bien cuit et que Robot_Pos est dessus.",
-                    this);
-                hasWarnedAboutNavMesh = true;
-            }
-
-            following = false;
-            DisableFollowing();
-            return;
-        }
-        agent.enabled = false;
-        transform.position = startHit.position;
-
-        transform.rotation = GetFollowRotation();
-
-        if (body != null)
+        if (!body.isKinematic)
         {
             body.linearVelocity = Vector3.zero;
             body.angularVelocity = Vector3.zero;
-            body.isKinematic = true;
         }
 
-        agent.updatePosition = false;
-        agent.updateRotation = false;
-        agent.enabled = true;
-        agent.isStopped = false;
-        agent.stoppingDistance = 0f;
-
-        if (!agent.Warp(startHit.position) || !agent.isOnNavMesh)
+        body.interpolation = RigidbodyInterpolation.None;
+        body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+        body.isKinematic = true;
+        body.useGravity = false;
+        foreach (Collider collider in GetComponentsInChildren<Collider>(true))
         {
-            Debug.LogError("S_Robot_Follow_Player : l'agent n'a pas pu rejoindre le NavMesh à sa position de départ.", this);
-            following = false;
-            DisableFollowing();
-            return;
-        }
-
-        if (placeAtStartPosition && !hasPlacedAtStartPosition)
-            visualHeightOffset = CalculateVisualHeightOffset(startHit.position);
-
-        transform.position = startHit.position + Vector3.up * visualHeightOffset;
-        hasPlacedAtStartPosition |= placeAtStartPosition;
-        nextDestinationUpdateTime = 0f;
-    }
-
-    float GetPlayerYaw()
-    {
-        if (player == null)
-            return 0f;
-
-        Vector3 forward = Vector3.ProjectOnPlane(player.forward, Vector3.up);
-        return forward.sqrMagnitude > 0.0001f
-            ? Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg
-            : player.eulerAngles.y;
-    }
-
-    Quaternion GetFollowRotation()
-    {
-        Quaternion playerRotation =
-            Quaternion.AngleAxis(FollowYaw, Vector3.up);
-
-        return playerRotation * FollowRotation;
-    }
-    float CalculateVisualHeightOffset(Vector3 navMeshPosition)
-    {
-        Bounds visualBounds = default;
-        bool hasVisualBounds = false;
-
-        foreach (Renderer childRenderer in GetComponentsInChildren<Renderer>())
-        {
-            if (!childRenderer.enabled)
+            if (collider.attachedRigidbody != body || collider.isTrigger ||
+                (collider is MeshCollider mesh && !mesh.convex))
+            {
                 continue;
+            }
 
-            if (!hasVisualBounds)
-            {
-                visualBounds = childRenderer.bounds;
-                hasVisualBounds = true;
-            }
-            else
-            {
-                visualBounds.Encapsulate(childRenderer.bounds);
-            }
+            collider.isTrigger = true;
+            companionColliders.Add(collider);
         }
 
-        return hasVisualBounds
-            ? Mathf.Max(0f, navMeshPosition.y - visualBounds.min.y)
-            : 0f;
+        if (robotMovement != null)
+            robotMovement.ResetSurfaceTracking();
+
+        currentYaw = followYaw;
+        yawVelocity = 0f;
+        previousPosition = player.position + followOffset;
+        MovementVelocity = Vector3.zero;
+        transform.SetPositionAndRotation(previousPosition, GetFollowRotation());
+        attached = true;
     }
 
-    void DisableFollowing()
+    private Vector3 FindControlPosition()
     {
-        if (agent.enabled)
+        int obstacleLayers = LayerMask.GetMask("Ground", "Wall", "Object");
+        Vector3 position = transform.position;
+        Vector3 offset = Vector3.zero;
+
+        // À la reprise du contrôle, libère le robot si le point d'ancrage chevauche le décor.
+        if (player != null)
         {
-            if (agent.isOnNavMesh)
-                agent.isStopped = true;
-            agent.enabled = false;
+            Vector3 fromPlayer = Vector3.ProjectOnPlane(position - player.position, Vector3.up);
+            if (Physics.Linecast(position - fromPlayer, position, out RaycastHit wall,
+                    LayerMask.GetMask("Wall"), QueryTriggerInteraction.Ignore))
+            {
+                offset = wall.point - position - fromPlayer.normalized * 0.02f;
+            }
         }
 
-        if (body != null)
+        for (int pass = 0; pass < 3; pass++)
         {
-            body.isKinematic = false;
-            body.useGravity = true;
+            bool adjusted = false;
+            foreach (Collider shape in companionColliders)
+            {
+                if (shape == null || !shape.enabled || !shape.gameObject.activeInHierarchy)
+                    continue;
+
+                Bounds bounds = shape.bounds;
+                Collider[] blockers = Physics.OverlapBox(bounds.center + offset, bounds.extents,
+                    Quaternion.identity, obstacleLayers, QueryTriggerInteraction.Ignore);
+                foreach (Collider blocker in blockers)
+                {
+                    if (blocker.attachedRigidbody == body || !Physics.ComputePenetration(
+                            shape, shape.transform.position + offset, shape.transform.rotation,
+                            blocker, blocker.transform.position, blocker.transform.rotation,
+                            out Vector3 direction, out float distance))
+                    {
+                        continue;
+                    }
+
+                    offset += direction * (distance + 0.01f);
+                    adjusted = true;
+                }
+            }
+
+            if (!adjusted)
+                break;
         }
+
+        return position + offset;
     }
+
+    private void ReleaseToRobotMode(Vector3 position)
+    {
+        // Repart de la pose affichée, sans récupérer l'ancienne vitesse.
+        body.position = position;
+        body.rotation = transform.rotation;
+        foreach (Collider collider in companionColliders)
+        {
+            if (collider != null)
+                collider.isTrigger = false;
+        }
+
+        companionColliders.Clear();
+        body.isKinematic = false;
+        body.useGravity = true;
+        body.collisionDetectionMode = controlledCollisionMode;
+        body.interpolation = controlledInterpolation;
+        body.linearVelocity = Vector3.zero;
+        body.angularVelocity = Vector3.zero;
+
+        MovementVelocity = Vector3.zero;
+        attached = false;
+    }
+
+    private Quaternion GetFollowRotation() =>
+        Quaternion.AngleAxis(currentYaw, Vector3.up) * FollowRotation;
 }

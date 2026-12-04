@@ -52,11 +52,8 @@ public class S_Procedural_Robot_Movement : MonoBehaviour
 
     void Start()
     {
-        S_Robot_Follow_Player follower = GetComponent<S_Robot_Follow_Player>();
-        if (follower == null || !follower.IsFollowing)
-            rb.isKinematic = false;
-        else
-            rb.isKinematic = true;
+        // Le compagnon prend sa propre configuration à partir de cette pose.
+        rb.isKinematic = false;
         rb.useGravity = true;
         rb.interpolation = RigidbodyInterpolation.Interpolate;
         rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
@@ -81,13 +78,8 @@ public class S_Procedural_Robot_Movement : MonoBehaviour
 
         if (onlyWhenRobotMode && S_Camera_Controller.instance != null && !S_Camera_Controller.instance.robotMode)
         {
-            moveInput = Vector2.zero;
+            ResetSurfaceTracking();
             rb.useGravity = true;
-            surfaceNormal = Vector3.up;
-            lastSurfaceContactTime = float.NegativeInfinity;
-            activeSurfaceLayer = -1;
-            pendingSurfaceLayer = -1;
-            pendingSurfaceLayerCount = 0;
             return;
         }
 
@@ -243,6 +235,18 @@ public class S_Procedural_Robot_Movement : MonoBehaviour
                 rb.rotation,
                 targetRotation,
                 surfaceAlignmentSpeed * Time.fixedDeltaTime));
+    }
+
+    internal void ResetSurfaceTracking()
+    {
+        moveInput = Vector2.zero;
+        surfaceNormal = Vector3.up;
+        isOnWall = false;
+        isGround = false;
+        lastSurfaceContactTime = float.NegativeInfinity;
+        activeSurfaceLayer = -1;
+        pendingSurfaceLayer = -1;
+        pendingSurfaceLayerCount = 0;
     }
 
     float GetSurfaceCorrectionVelocity(RaycastHit hit, Vector3 contactNormal)

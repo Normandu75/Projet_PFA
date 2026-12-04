@@ -7,6 +7,8 @@ using UnityEngine.UI;
 
 public class S_Camera_Controller : MonoBehaviour
 {
+    private const float OrbitStepDegrees = 45f;
+
     public static S_Camera_Controller instance;
 
     [Header("Player")]
@@ -22,7 +24,7 @@ public class S_Camera_Controller : MonoBehaviour
     [Header("Parameters")]
     public float distance;
     public float height;
-    public float rotationSpeed = 90f;
+    [SerializeField, Min(0.01f)] private float orbitStepDuration = 0.25f;
     public float orbitAngle;
     public bool robotMode;
     public GameObject Quick;
@@ -46,6 +48,11 @@ public class S_Camera_Controller : MonoBehaviour
     private float zoomVelocity;
 
     private Vector3 cameraOffset;
+    private int pendingOrbitSteps;
+    private float orbitStepStart;
+    private float orbitStepTarget;
+    private float orbitStepElapsed;
+    private bool orbitStepInProgress;
     private CinemachinePositionComposer positionComposer;
     private CinemachineBrain cameraBrain;
 
@@ -200,6 +207,8 @@ public class S_Camera_Controller : MonoBehaviour
             robotCameraController.ConfigureCamera(robotCam);
 
         cameraOffset = cam.position - player.position;
+        if (cameraOffset.sqrMagnitude < 0.0001f)
+            cameraOffset = -cam.forward * Mathf.Max(1f, normalZoom);
 
         distance = new Vector3(
             cameraOffset.x,
@@ -209,6 +218,7 @@ public class S_Camera_Controller : MonoBehaviour
 
         height = cameraOffset.y;
 
+        ApplyOrbitRotation();
         SetCameraMode(false);
     }
 
@@ -255,89 +265,71 @@ public class S_Camera_Controller : MonoBehaviour
 
     public void CameraRotation()
     {
-        if (cam == null || player == null)
+        if (cam == null || player == null || robotMode)
             return;
 
-        float cameraRotation = 0f;
-
-        // Rotation clavier Q / E
-        if (Keyboard.current != null)
+        Gamepad gamepad = Gamepad.current;
+        if (gamepad != null)
         {
-            if (Keyboard.current.eKey.isPressed)
-                cameraRotation = 1f;
-            else if (Keyboard.current.qKey.isPressed)
-                cameraRotation = -1f;
+            if (gamepad.rightShoulder.wasPressedThisFrame)
+                pendingOrbitSteps++;
+            if (gamepad.leftShoulder.wasPressedThisFrame)
+                pendingOrbitSteps--;
+
+            AimRobotFollower(gamepad.rightStick.ReadValue());
         }
 
-        // Rotation manette LB / RB
-        if (Gamepad.current != null)
+        if (!orbitStepInProgress)
         {
-            if (Gamepad.current.rightShoulder.isPressed)
-                cameraRotation = 1f;
-            else if (Gamepad.current.leftShoulder.isPressed)
-                cameraRotation = -1f;
+            if (pendingOrbitSteps == 0)
+                return;
 
-            if (robotFollower != null)
-            {
-                S_Character_Controller characterController =
-                    S_Character_Controller.instance;
-                float gamepadDeadzone =
-                    characterController != null
-                        ? characterController.gamepadDeadzone
-                        : 0.2f;
-                Vector2 robotAimInput = Gamepad.current.rightStick.ReadValue();
-
-                if (robotAimInput.sqrMagnitude > gamepadDeadzone * gamepadDeadzone)
-                {
-                    Transform movementCamera =
-                        characterController != null && characterController.cam != null
-                            ? characterController.cam.transform
-                            : Camera.main != null
-                                ? Camera.main.transform
-                                : cam;
-
-                    Vector3 cameraForward = movementCamera.forward;
-                    Vector3 cameraRight = movementCamera.right;
-                    cameraForward.y = 0f;
-                    cameraRight.y = 0f;
-                    cameraForward.Normalize();
-                    cameraRight.Normalize();
-
-                    Vector3 robotDirection =
-                        cameraRight * robotAimInput.x +
-                        cameraForward * robotAimInput.y;
-
-                    if (robotDirection.sqrMagnitude > 0.001f)
-                    {
-                        float targetYaw =
-                            Mathf.Atan2(robotDirection.x, robotDirection.z)
-                            * Mathf.Rad2Deg;
-
-                        robotFollower.SetFollowYaw(targetYaw);
-                    }
-                }
-            }
+            int direction = pendingOrbitSteps > 0 ? 1 : -1;
+            pendingOrbitSteps -= direction;
+            orbitStepStart = orbitAngle;
+            orbitStepTarget = orbitStepStart + direction * OrbitStepDegrees;
+            orbitStepElapsed = 0f;
+            orbitStepInProgress = true;
         }
 
-        float cameraRotationDelta =
-            cameraRotation * rotationSpeed * Time.deltaTime;
+        orbitStepElapsed += Time.deltaTime;
+        float progress = Mathf.Clamp01(orbitStepElapsed / Mathf.Max(0.01f, orbitStepDuration));
+        orbitAngle = Mathf.SmoothStep(orbitStepStart, orbitStepTarget, progress);
+        if (progress >= 1f)
+        {
+            orbitAngle = Mathf.Repeat(orbitStepTarget, 360f);
+            orbitStepInProgress = false;
+        }
 
-        orbitAngle += cameraRotationDelta;
+        ApplyOrbitRotation();
+    }
 
-        // Rotation autour du personnage
-        Quaternion orbitRotation =
-            Quaternion.Euler(0f, orbitAngle, 0f);
+    private void ApplyOrbitRotation()
+    {
+        // Position Composer fait tourner la position autour de la cible avec cette orientation.
+        Vector3 offset = Quaternion.AngleAxis(orbitAngle, Vector3.up) * cameraOffset;
+        cam.rotation = Quaternion.LookRotation(-offset, Vector3.up);
+    }
 
-        Vector3 rotatedOffset =
-            orbitRotation * cameraOffset;
+    private void AimRobotFollower(Vector2 input)
+    {
+        if (robotFollower == null)
+            return;
 
-        // Avec Position Composer, on modifie
-        // l'orientation de la caméra virtuelle.
-        // Cinemachine gère ensuite son suivi.
-        cam.rotation = Quaternion.LookRotation(
-            -rotatedOffset.normalized,
-            Vector3.up
-        );
+        S_Character_Controller controller = S_Character_Controller.instance;
+        float deadzone = controller != null ? controller.gamepadDeadzone : 0.2f;
+        if (input.sqrMagnitude <= deadzone * deadzone)
+            return;
+
+        Camera mainCamera = Camera.main;
+        Transform movementCamera = controller != null && controller.cam != null
+            ? controller.cam.transform
+            : mainCamera != null ? mainCamera.transform : cam;
+        Vector3 forward = Vector3.ProjectOnPlane(movementCamera.forward, Vector3.up).normalized;
+        Vector3 right = Vector3.ProjectOnPlane(movementCamera.right, Vector3.up).normalized;
+        Vector3 direction = right * input.x + forward * input.y;
+        if (direction.sqrMagnitude > 0.001f)
+            robotFollower.SetFollowYaw(Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg);
     }
 
     private void CameraZoom()
@@ -386,7 +378,7 @@ public class S_Camera_Controller : MonoBehaviour
 
         if (switchRequested)
         {
-            if (cameraSwitchRoutine != null)
+            if (cameraSwitchRoutine != null || (PlayerStealth.Instance != null && PlayerStealth.Instance.IsTransitioning))
                 return;
 
             if (!CanSwitchCamera())
@@ -452,7 +444,7 @@ public class S_Camera_Controller : MonoBehaviour
         {
             robotController.SetRobotMode(useRobotCamera);
         }
-        else
+        else if (robotFollower == null)
         {
             if (robotRigidbody != null)
                 robotRigidbody.isKinematic = !useRobotCamera;
@@ -525,7 +517,10 @@ public class S_Camera_Controller : MonoBehaviour
         if (robotController != null)
             robotController.SetRobotMode(robotMode);
 
-        AlignRobotWithPlayer();
+        if (robotFollower == null)
+            AlignRobotWithPlayer();
+        else if (robotMode && robotCameraController != null)
+            robotCameraController.AlignWithHeading(robotFollower.FollowHeading);
     }
 
     private void UpdateCharacterMovementAvailability()
@@ -598,11 +593,6 @@ public class S_Camera_Controller : MonoBehaviour
         if (direction.sqrMagnitude < 0.0001f)
             return;
 
-        if (robotFollower != null)
-            robotFollower.SetFollowYaw(
-                Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg
-            );
-
         Quaternion playerHeading =
             Quaternion.LookRotation(direction.normalized, Vector3.up);
 
@@ -615,7 +605,7 @@ public class S_Camera_Controller : MonoBehaviour
             robotRigidbody.rotation = robotRotation;
             
         if (robotCameraController != null)
-            robotCameraController.AlignWithPlayer(player);
+            robotCameraController.AlignWithHeading(direction);
     }
 
     private void BlackScreen()
