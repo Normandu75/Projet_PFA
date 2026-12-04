@@ -361,6 +361,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::S_Robot_Vision
   robotFieldOfView: {fileID: 1009373134}
   characterHalo: {fileID: 1126117394}
+  characterWithoutShadow: {fileID: 1126117378}
 --- !u!1 &11676545
 GameObject:
   m_ObjectHideFlags: 0
@@ -7801,6 +7802,7 @@ MonoBehaviour:
   isActive: 1
   viewOrigin: {fileID: 1365661758}
   flashlightLight: {fileID: 1384897693}
+  flashlightAngle: 80
   useDedicatedFlashlightInput: 1
   targetMask:
     serializedVersion: 2
@@ -9380,7 +9382,7 @@ Light:
   m_Type: 2
   m_Color: {r: 1, g: 0.95, b: 0.85, a: 1}
   m_Intensity: 18
-  m_Range: 6
+  m_Range: 3.5
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
   m_CookieSize2D: {x: 0.5, y: 0.5}
@@ -11081,8 +11083,8 @@ Light:
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_Intensity: 45
   m_Range: 40
-  m_SpotAngle: 45
-  m_InnerSpotAngle: 30.22471
+  m_SpotAngle: 80
+  m_InnerSpotAngle: 58
   m_CookieSize2D: {x: 0.5, y: 0.5}
   m_Shadows:
     m_Type: 1

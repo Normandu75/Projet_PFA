@@ -20,6 +20,8 @@ public class S_Field_Of_View : MonoBehaviour
 
     [SerializeField] private Transform viewOrigin;
     [SerializeField] private Light flashlightLight;
+    [SerializeField, Range(0f, 179f), Tooltip("À 0, la lampe utilise l’angle du champ de vision.")]
+    private float flashlightAngle;
     [SerializeField] private bool useDedicatedFlashlightInput;
 
     public Light Flashlight => flashlightLight;
@@ -120,7 +122,7 @@ public class S_Field_Of_View : MonoBehaviour
         flashlightLight.transform.SetPositionAndRotation(ViewOrigin, axis.rotation);
 
         float range = Mathf.Max(0.01f, viewRadius);
-        float angle = ViewAngle;
+        float angle = flashlightAngle > 0f ? Mathf.Clamp(flashlightAngle, 1f, 179f) : ViewAngle;
         bool emitting = isActive && viewRadius > 0f && angle > 0f;
         if (flashlightLight.enabled != emitting)
             flashlightLight.enabled = emitting;
