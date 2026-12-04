@@ -517,7 +517,10 @@ public class S_Camera_Controller : MonoBehaviour
         if (robotController != null)
             robotController.SetRobotMode(robotMode);
 
-        AlignRobotWithPlayer();
+        if (robotFollower == null)
+            AlignRobotWithPlayer();
+        else if (robotMode && robotCameraController != null)
+            robotCameraController.AlignWithHeading(robotFollower.FollowHeading);
     }
 
     private void UpdateCharacterMovementAvailability()
@@ -590,11 +593,6 @@ public class S_Camera_Controller : MonoBehaviour
         if (direction.sqrMagnitude < 0.0001f)
             return;
 
-        if (robotFollower != null)
-            robotFollower.SetFollowYaw(
-                Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg
-            );
-
         Quaternion playerHeading =
             Quaternion.LookRotation(direction.normalized, Vector3.up);
 
@@ -607,7 +605,7 @@ public class S_Camera_Controller : MonoBehaviour
             robotRigidbody.rotation = robotRotation;
             
         if (robotCameraController != null)
-            robotCameraController.AlignWithPlayer(player);
+            robotCameraController.AlignWithHeading(direction);
     }
 
     private void BlackScreen()

@@ -16,7 +16,7 @@ public class S_Robot_Follow_Player : MonoBehaviour
     private Rigidbody body;
     private S_Procedural_Robot_Movement robotMovement;
     private Transform player;
-    private Transform followTarget;
+    private Vector3 followOffset;
     private bool following;
     private bool initialized;
     private bool attached;
@@ -27,8 +27,9 @@ public class S_Robot_Follow_Player : MonoBehaviour
     private float currentYaw;
     private float yawVelocity;
 
-    public bool IsFollowing => following && isActiveAndEnabled && followTarget != null;
+    public bool IsFollowing => following && isActiveAndEnabled && player != null;
     public Vector3 MovementVelocity { get; private set; }
+    public Vector3 FollowHeading => Quaternion.AngleAxis(currentYaw, Vector3.up) * Vector3.forward;
 
     private void Awake()
     {
@@ -64,7 +65,7 @@ public class S_Robot_Follow_Player : MonoBehaviour
         if (!IsFollowing)
             return;
 
-        Vector3 position = followTarget.position;
+        Vector3 position = player.position + followOffset;
         float dt = Time.deltaTime;
         MovementVelocity = dt > 0f ? (position - previousPosition) / dt : Vector3.zero;
         previousPosition = position;
@@ -72,14 +73,18 @@ public class S_Robot_Follow_Player : MonoBehaviour
         if (dt > 0f)
             currentYaw = Mathf.SmoothDampAngle(currentYaw, followYaw, ref yawVelocity, yawSmoothTime);
 
-        // Robot_Pos utilise déjà la pose interpolée du joueur à cet instant.
+        // Le repère reste fixe dans le monde lorsque le personnage pivote.
         transform.SetPositionAndRotation(position, GetFollowRotation());
     }
 
     public void Configure(Transform playerTransform, Transform anchor)
     {
         player = playerTransform;
-        followTarget = anchor != null ? anchor : playerTransform;
+        if (player == null)
+            return;
+
+        followOffset = anchor != null ? anchor.position - player.position : Vector3.zero;
+        SetFollowYaw(player.eulerAngles.y);
     }
 
     public void SetFollowing(bool shouldFollow)
@@ -129,10 +134,9 @@ public class S_Robot_Follow_Player : MonoBehaviour
         if (robotMovement != null)
             robotMovement.ResetSurfaceTracking();
 
-        SetFollowYaw(player != null ? player.eulerAngles.y : followTarget.eulerAngles.y);
         currentYaw = followYaw;
         yawVelocity = 0f;
-        previousPosition = followTarget.position;
+        previousPosition = player.position + followOffset;
         MovementVelocity = Vector3.zero;
         transform.SetPositionAndRotation(previousPosition, GetFollowRotation());
         attached = true;

@@ -5,8 +5,8 @@ Shader "ProjetPFA/Isometric Wall Fade"
         [MainTexture] _BaseMap("Texture", 2D) = "white" {}
         [MainColor] _BaseColor("Couleur", Color) = (1, 1, 1, 1)
         _OcclusionOpacity("Opacité", Range(0, 1)) = 1
-        [HideInInspector] _OcclusionWindow("Fenêtre", Vector) = (0.5, 0.5, 0.1, 0.1)
-        [HideInInspector] _OcclusionPlayerDepth("Profondeur", Float) = 0
+        [HideInInspector] _OcclusionWallDepth("Épaisseur du mur", Float) = 1.1
+        [HideInInspector] _OcclusionPlaneCount("Nombre de murs", Float) = 0
     }
 
     SubShader
@@ -22,10 +22,13 @@ Shader "ProjetPFA/Isometric Wall Fade"
         TEXTURE2D(_BaseMap);
         SAMPLER(sampler_BaseMap);
 
+        #define MAX_WALL_PLANES 8
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
-            float4 _OcclusionWindow;
-            float _OcclusionPlayerDepth;
+            float4 _OcclusionPlanes[MAX_WALL_PLANES];
+            float _OcclusionPlaneOpacities[MAX_WALL_PLANES];
+            float _OcclusionWallDepth;
+            float _OcclusionPlaneCount;
             half4 _BaseColor;
             half _OcclusionOpacity;
         CBUFFER_END
@@ -44,8 +47,7 @@ Shader "ProjetPFA/Isometric Wall Fade"
             float2 uv : TEXCOORD0;
             half3 normalWS : TEXCOORD1;
             float3 positionWS : TEXCOORD2;
-            float4 positionNDC : TEXCOORD3;
-            half fogFactor : TEXCOORD4;
+            half fogFactor : TEXCOORD3;
             UNITY_VERTEX_OUTPUT_STEREO
         };
 
@@ -57,7 +59,6 @@ Shader "ProjetPFA/Isometric Wall Fade"
             VertexPositionInputs position = GetVertexPositionInputs(input.positionOS);
             output.positionCS = position.positionCS;
             output.positionWS = position.positionWS;
-            output.positionNDC = position.positionNDC;
             output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
             output.normalWS = TransformObjectToWorldNormal(input.normalOS);
             output.fogFactor = ComputeFogFactor(output.positionCS.z);
@@ -66,12 +67,15 @@ Shader "ProjetPFA/Isometric Wall Fade"
 
         void ApplyWallFade(Varyings input)
         {
-            float2 viewport = input.positionNDC.xy / input.positionNDC.w;
-            float distanceToPlayer = length((viewport - _OcclusionWindow.xy) / _OcclusionWindow.zw);
-            float eyeDepth = -TransformWorldToView(input.positionWS).z;
-            float foreground = smoothstep(0.0, 0.18, _OcclusionPlayerDepth - eyeDepth);
-            float coverage = (1.0 - smoothstep(0.60, 1.0, distanceToPlayer)) * foreground;
-            float alpha = lerp(1.0, _OcclusionOpacity, coverage);
+            float alpha = _OcclusionOpacity;
+            // Un maillage commun peut contenir plusieurs murs. Seules les faces à l'épaisseur des murs touchés sont fondues.
+            [loop] for (int i = 0; i < (int)_OcclusionPlaneCount; i++)
+            {
+                float depthIntoWall = -dot(_OcclusionPlanes[i], float4(input.positionWS, 1.0));
+                float coverage = smoothstep(-0.15, -0.02, depthIntoWall)
+                    * (1.0 - smoothstep(_OcclusionWallDepth, _OcclusionWallDepth + 0.14, depthIntoWall));
+                alpha = min(alpha, lerp(1.0, _OcclusionPlaneOpacities[i], coverage));
+            }
 
             // Découpe stable et cohérente entre la couleur, la profondeur et les normales.
             float threshold = frac(52.9829189 * frac(dot(floor(input.positionCS.xy),

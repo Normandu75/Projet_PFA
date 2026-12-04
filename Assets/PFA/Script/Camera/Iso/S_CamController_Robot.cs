@@ -176,18 +176,14 @@ public class S_CamController_Robot : MonoBehaviour
                 : Quaternion.Euler(0f, yaw, 0f);
         }
     }
-    public void AlignWithPlayer(Transform player)
+    public void AlignWithHeading(Vector3 heading)
     {
-        if (player == null)
-            return;
-    
-        Vector3 direction =
-            Vector3.ProjectOnPlane(player.forward, Vector3.up);
+        Vector3 direction = Vector3.ProjectOnPlane(heading, Vector3.up);
     
         if (direction.sqrMagnitude < 0.0001f)
             return;
     
-        Quaternion playerHeading =
+        Quaternion levelHeading =
             Quaternion.LookRotation(direction.normalized, Vector3.up);
     
         // Réinitialise aussi l'angle mémorisé par MoveCamera().
@@ -196,7 +192,7 @@ public class S_CamController_Robot : MonoBehaviour
         returningToGround = false;
     
         if (orientation != null)
-            orientation.rotation = playerHeading;
+            orientation.rotation = levelHeading;
     
         if (cam != null)
             cam.localRotation = Quaternion.identity;

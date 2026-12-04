@@ -331,6 +331,9 @@ MonoBehaviour:
   obstacleLayers:
     serializedVersion: 2
     m_Bits: 7169
+  joinedWallMeshes:
+  - {fileID: 1860572109}
+  joinedWallDepth: 1.1
   blockedOpacity: 0.18
   fadeOutTime: 0.16
   fadeInTime: 0.26
