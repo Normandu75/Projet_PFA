@@ -209,7 +209,8 @@ Transform:
   m_LocalPosition: {x: 15.519186, y: 6.1228833, z: -4.822354}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children: []
+  m_Children:
+  - {fileID: 10297127}
   m_Father: {fileID: 1649752778}
   m_LocalEulerAnglesHint: {x: 37.94, y: 40, z: 0}
 --- !u!114 &10297121
@@ -260,7 +261,8 @@ MonoBehaviour:
   m_RequiresDepthTextureOption: 2
   m_RequiresOpaqueTextureOption: 2
   m_CameraType: 0
-  m_Cameras: []
+  m_Cameras:
+  - {fileID: 10297128}
   m_RendererIndex: -1
   m_VolumeLayerMask:
     serializedVersion: 2
@@ -335,7 +337,7 @@ Camera:
   m_Depth: -1
   m_CullingMask:
     serializedVersion: 2
-    m_Bits: 4294967295
+    m_Bits: 4294959103
   m_RenderingPath: -1
   m_TargetTexture: {fileID: 0}
   m_TargetDisplay: 0
@@ -362,6 +364,135 @@ MonoBehaviour:
   robotFieldOfView: {fileID: 1009373134}
   characterHalo: {fileID: 1126117394}
   characterWithoutShadow: {fileID: 1126117378}
+  pickupCanvasCamera: {fileID: 10297128}
+--- !u!1 &10297126
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 10297127}
+  - component: {fileID: 10297128}
+  - component: {fileID: 10297129}
+  m_Layer: 0
+  m_Name: Pickup Canvas Camera
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &10297127
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 10297126}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 10297120}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!20 &10297128
+Camera:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 10297126}
+  m_Enabled: 1
+  serializedVersion: 2
+  m_ClearFlags: 2
+  m_BackGroundColor: {r: 0, g: 0, b: 0, a: 0}
+  m_projectionMatrixMode: 1
+  m_GateFitMode: 2
+  m_FOVAxisMode: 0
+  m_Iso: 200
+  m_ShutterSpeed: 0.005
+  m_Aperture: 16
+  m_FocusDistance: 10
+  m_FocalLength: 50
+  m_BladeCount: 5
+  m_Curvature: {x: 2, y: 11}
+  m_BarrelClipping: 0.25
+  m_Anamorphism: 0
+  m_SensorSize: {x: 36, y: 24}
+  m_LensShift: {x: 0, y: 0}
+  m_NormalizedViewPortRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 1
+    height: 1
+  near clip plane: 0.3
+  far clip plane: 1000
+  field of view: 60.000004
+  orthographic: 0
+  orthographic size: 5
+  m_Depth: -1
+  m_CullingMask:
+    serializedVersion: 2
+    m_Bits: 8192
+  m_RenderingPath: -1
+  m_TargetTexture: {fileID: 0}
+  m_TargetDisplay: 0
+  m_TargetEye: 3
+  m_HDR: 1
+  m_AllowMSAA: 1
+  m_AllowDynamicResolution: 0
+  m_ForceIntoRT: 0
+  m_OcclusionCulling: 0
+  m_StereoConvergence: 10
+  m_StereoSeparation: 0.022
+--- !u!114 &10297129
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 10297126}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a79441f348de89743a2939f4d699eac1, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalCameraData
+  m_RenderShadows: 0
+  m_RequiresDepthTextureOption: 0
+  m_RequiresOpaqueTextureOption: 0
+  m_CameraType: 1
+  m_Cameras: []
+  m_RendererIndex: -1
+  m_VolumeLayerMask:
+    serializedVersion: 2
+    m_Bits: 1
+  m_VolumeTrigger: {fileID: 0}
+  m_VolumeFrameworkUpdateModeOption: 2
+  m_RenderPostProcessing: 0
+  m_Antialiasing: 0
+  m_AntialiasingQuality: 2
+  m_StopNaN: 0
+  m_Dithering: 0
+  m_ClearDepth: 1
+  m_AllowXRRendering: 1
+  m_AllowHDROutput: 1
+  m_UseScreenCoordOverride: 0
+  m_ScreenSizeOverride: {x: 0, y: 0, z: 0, w: 0}
+  m_ScreenCoordScaleBias: {x: 0, y: 0, z: 0, w: 0}
+  m_RequiresDepthTexture: 0
+  m_RequiresColorTexture: 0
+  m_TaaSettings:
+    m_Quality: 3
+    m_FrameInfluence: 0.1
+    m_JitterScale: 1
+    m_MipBias: 0
+    m_VarianceClampScale: 0.9
+    m_ContrastAdaptiveSharpening: 0
+  m_Version: 2
 --- !u!1 &11676545
 GameObject:
   m_ObjectHideFlags: 0
@@ -375,7 +506,7 @@ GameObject:
   - component: {fileID: 11676549}
   - component: {fileID: 11676548}
   - component: {fileID: 11676547}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Canvas
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -531,7 +662,7 @@ GameObject:
   - component: {fileID: 18124790}
   - component: {fileID: 18124792}
   - component: {fileID: 18124791}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Text (TMP)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -804,7 +935,7 @@ GameObject:
   - component: {fileID: 54159291}
   - component: {fileID: 54159293}
   - component: {fileID: 54159292}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Image
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1071,7 +1202,7 @@ GameObject:
   - component: {fileID: 107514835}
   - component: {fileID: 107514834}
   - component: {fileID: 107514833}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Canvas
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1199,7 +1330,7 @@ GameObject:
   - component: {fileID: 116318229}
   - component: {fileID: 116318231}
   - component: {fileID: 116318230}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Panel
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1403,7 +1534,7 @@ GameObject:
   - component: {fileID: 176070200}
   - component: {fileID: 176070202}
   - component: {fileID: 176070201}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Image
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1478,7 +1609,7 @@ GameObject:
   - component: {fileID: 176675205}
   - component: {fileID: 176675207}
   - component: {fileID: 176675206}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Image
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1553,7 +1684,7 @@ GameObject:
   - component: {fileID: 187281456}
   - component: {fileID: 187281458}
   - component: {fileID: 187281457}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Text (TMP)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1845,7 +1976,7 @@ GameObject:
   - component: {fileID: 277737058}
   - component: {fileID: 277737057}
   - component: {fileID: 277737056}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Canvas
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -2227,7 +2358,7 @@ GameObject:
   - component: {fileID: 326897930}
   - component: {fileID: 326897932}
   - component: {fileID: 326897931}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Panel
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -2687,7 +2818,7 @@ GameObject:
   - component: {fileID: 337914798}
   - component: {fileID: 337914800}
   - component: {fileID: 337914799}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Panel
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -2833,7 +2964,7 @@ GameObject:
   - component: {fileID: 360950613}
   - component: {fileID: 360950615}
   - component: {fileID: 360950614}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Text (TMP)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -3499,7 +3630,7 @@ GameObject:
   - component: {fileID: 429691066}
   - component: {fileID: 429691068}
   - component: {fileID: 429691067}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Image
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -3822,7 +3953,7 @@ GameObject:
   - component: {fileID: 451438304}
   - component: {fileID: 451438306}
   - component: {fileID: 451438305}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Text (TMP)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -4160,7 +4291,7 @@ GameObject:
   - component: {fileID: 519321746}
   - component: {fileID: 519321748}
   - component: {fileID: 519321747}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Image
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -4292,7 +4423,7 @@ GameObject:
   - component: {fileID: 527629996}
   - component: {fileID: 527629998}
   - component: {fileID: 527629997}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Text (TMP)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -4655,7 +4786,7 @@ GameObject:
   - component: {fileID: 551263064}
   - component: {fileID: 551263063}
   - component: {fileID: 551263062}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Canvas
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -5482,7 +5613,7 @@ GameObject:
   - component: {fileID: 650367868}
   - component: {fileID: 650367867}
   - component: {fileID: 650367866}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Canvas
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -6091,7 +6222,7 @@ GameObject:
   - component: {fileID: 754156727}
   - component: {fileID: 754156729}
   - component: {fileID: 754156728}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Text (TMP)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -6595,7 +6726,7 @@ GameObject:
   - component: {fileID: 841564911}
   - component: {fileID: 841564913}
   - component: {fileID: 841564912}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Image
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -6670,7 +6801,7 @@ GameObject:
   - component: {fileID: 845649060}
   - component: {fileID: 845649062}
   - component: {fileID: 845649061}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Image
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -7883,7 +8014,7 @@ GameObject:
   - component: {fileID: 1012379681}
   - component: {fileID: 1012379683}
   - component: {fileID: 1012379682}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Panel
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -8302,7 +8433,7 @@ GameObject:
   - component: {fileID: 1057148113}
   - component: {fileID: 1057148115}
   - component: {fileID: 1057148114}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Text (TMP)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -9107,7 +9238,7 @@ GameObject:
   - component: {fileID: 1098706400}
   - component: {fileID: 1098706402}
   - component: {fileID: 1098706401}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Image
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -9726,7 +9857,7 @@ GameObject:
   - component: {fileID: 1166832585}
   - component: {fileID: 1166832587}
   - component: {fileID: 1166832586}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Image
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -10054,7 +10185,7 @@ GameObject:
   - component: {fileID: 1213466231}
   - component: {fileID: 1213466230}
   - component: {fileID: 1213466229}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Canvas
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -10167,7 +10298,7 @@ GameObject:
   - component: {fileID: 1214585694}
   - component: {fileID: 1214585696}
   - component: {fileID: 1214585695}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Image
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -10651,7 +10782,7 @@ GameObject:
   - component: {fileID: 1294579180}
   - component: {fileID: 1294579182}
   - component: {fileID: 1294579181}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Image
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -11455,7 +11586,7 @@ GameObject:
   - component: {fileID: 1457952734}
   - component: {fileID: 1457952736}
   - component: {fileID: 1457952735}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Text (TMP)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -12127,7 +12258,7 @@ GameObject:
   - component: {fileID: 1537706478}
   - component: {fileID: 1537706480}
   - component: {fileID: 1537706479}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Panel
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -12237,7 +12368,7 @@ GameObject:
   - component: {fileID: 1551957620}
   - component: {fileID: 1551957622}
   - component: {fileID: 1551957621}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Image
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -12628,7 +12759,7 @@ GameObject:
   - component: {fileID: 1639870268}
   - component: {fileID: 1639870270}
   - component: {fileID: 1639870269}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Text (TMP)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -12894,7 +13025,7 @@ GameObject:
   - component: {fileID: 1707516812}
   - component: {fileID: 1707516814}
   - component: {fileID: 1707516813}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Text (TMP)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -13432,7 +13563,7 @@ GameObject:
   - component: {fileID: 1807060529}
   - component: {fileID: 1807060531}
   - component: {fileID: 1807060530}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Image
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -13507,7 +13638,7 @@ GameObject:
   - component: {fileID: 1811022070}
   - component: {fileID: 1811022072}
   - component: {fileID: 1811022071}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Panel
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -13737,7 +13868,7 @@ GameObject:
   - component: {fileID: 1811942830}
   - component: {fileID: 1811942832}
   - component: {fileID: 1811942831}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Text (TMP)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -14185,7 +14316,7 @@ GameObject:
   - component: {fileID: 1884470523}
   - component: {fileID: 1884470525}
   - component: {fileID: 1884470524}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Panel
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -14358,7 +14489,7 @@ GameObject:
   - component: {fileID: 1921295805}
   - component: {fileID: 1921295807}
   - component: {fileID: 1921295806}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Text (TMP)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -14522,7 +14653,7 @@ GameObject:
   - component: {fileID: 1979950360}
   - component: {fileID: 1979950362}
   - component: {fileID: 1979950361}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Image
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -14815,7 +14946,7 @@ GameObject:
   - component: {fileID: 2069134744}
   - component: {fileID: 2069134743}
   - component: {fileID: 2069134742}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Canvas
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -15307,7 +15438,7 @@ GameObject:
   - component: {fileID: 2106823062}
   - component: {fileID: 2106823064}
   - component: {fileID: 2106823063}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Text (TMP)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -15444,7 +15575,7 @@ GameObject:
   - component: {fileID: 2116612878}
   - component: {fileID: 2116612880}
   - component: {fileID: 2116612879}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Text (TMP)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
