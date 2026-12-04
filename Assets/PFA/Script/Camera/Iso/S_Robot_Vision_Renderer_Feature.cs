@@ -75,7 +75,7 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
             S_Field_Of_View fieldOfView = vision.RobotFieldOfView;
             Light beam = fieldOfView != null ? fieldOfView.Flashlight : null;
             bool hasBeam = fieldOfView != null && fieldOfView.isActiveAndEnabled && fieldOfView.isActive &&
-                fieldOfView.viewRadius > 0f && fieldOfView.ViewAngle > 0f && EmitsLight(beam);
+                fieldOfView.viewRadius > 0f && EmitsLight(beam) && beam.type == LightType.Spot;
             Light halo = vision.CharacterHalo;
             bool hasHalo = EmitsLight(halo);
 
@@ -85,7 +85,7 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
             data.robotOriginRange = hasBeam ? WithW(fieldOfView.ViewOrigin, fieldOfView.viewRadius) : Vector4.zero;
             if (hasBeam)
             {
-                float halfAngle = fieldOfView.ViewAngle * 0.5f * Mathf.Deg2Rad;
+                float halfAngle = beam.spotAngle * 0.5f * Mathf.Deg2Rad;
                 data.robotDirectionCone = WithW(fieldOfView.ViewDirection, Mathf.Cos(halfAngle));
             }
             else
