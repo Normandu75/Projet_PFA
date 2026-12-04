@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
@@ -42,6 +44,7 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
         private static readonly int RobotDirectionCone = Shader.PropertyToID("_RobotDirectionCone");
         private static readonly int CharacterOriginRange = Shader.PropertyToID("_CharacterOriginRange");
         private static readonly int LightShadowIndices = Shader.PropertyToID("_LightShadowIndices");
+        private static readonly int ExemptionMask = Shader.PropertyToID("_ExemptionMask");
 
         private readonly Material material;
         private readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
@@ -54,6 +57,14 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
             public Vector4 robotDirectionCone;
             public Vector4 characterOriginRange;
             public Vector4 lightShadowIndices;
+            public TextureHandle exemptionMask;
+        }
+
+        private sealed class ExemptionPassData
+        {
+            public Material material;
+            public IReadOnlyCollection<Renderer> renderers;
+            public int cullingMask;
         }
 
         public VisibilityPass(Material material)
@@ -70,14 +81,16 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
             if (!resources.cameraDepthTexture.IsValid() || !resources.activeColorTexture.IsValid())
                 return;
 
-            Camera camera = frameData.Get<UniversalCameraData>().camera;
-            S_Robot_Vision vision = camera.GetComponent<S_Robot_Vision>();
+            UniversalCameraData cameraData = frameData.Get<UniversalCameraData>();
+            S_Robot_Vision vision = cameraData.camera.GetComponent<S_Robot_Vision>();
             S_Field_Of_View fieldOfView = vision.RobotFieldOfView;
             Light beam = fieldOfView != null ? fieldOfView.Flashlight : null;
             bool hasBeam = fieldOfView != null && fieldOfView.isActiveAndEnabled && fieldOfView.isActive &&
                 fieldOfView.viewRadius > 0f && EmitsLight(beam) && beam.type == LightType.Spot;
             Light halo = vision.CharacterHalo;
             bool hasHalo = EmitsLight(halo);
+            TextureHandle exemptionMask = RenderExemptionMask(renderGraph, cameraData.cameraTargetDescriptor,
+                resources.cameraDepthTexture, vision.VisibleRenderers, cameraData.camera.cullingMask);
 
             using var builder = renderGraph.AddRasterRenderPass<PassData>("Robot vision", out var data, profilingSampler);
             data.material = material;
@@ -95,6 +108,8 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
 
             data.characterOriginRange = hasHalo ? WithW(halo.transform.position, halo.range) : Vector4.zero;
             data.lightShadowIndices = new Vector4(-1f, -1f, 0f, 0f);
+            data.exemptionMask = exemptionMask;
+            builder.UseTexture(exemptionMask, AccessFlags.Read);
             builder.UseTexture(resources.cameraDepthTexture, AccessFlags.Read);
 
             if (resources.additionalShadowsTexture.IsValid())
@@ -114,8 +129,50 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
                 block.SetVector(RobotDirectionCone, data.robotDirectionCone);
                 block.SetVector(CharacterOriginRange, data.characterOriginRange);
                 block.SetVector(LightShadowIndices, data.lightShadowIndices);
+                block.SetTexture(ExemptionMask, (Texture)data.exemptionMask);
                 context.cmd.DrawProcedural(Matrix4x4.identity, data.material, 0, MeshTopology.Triangles, 3, 1, block);
             });
+        }
+
+        private TextureHandle RenderExemptionMask(RenderGraph graph, RenderTextureDescriptor descriptor,
+            TextureHandle depth, IReadOnlyCollection<Renderer> renderers, int cullingMask)
+        {
+            if (renderers.Count == 0)
+                return descriptor.dimension == TextureDimension.Tex2DArray
+                    ? graph.defaultResources.blackTextureArrayXR
+                    : graph.defaultResources.blackTexture;
+
+            descriptor.graphicsFormat = GraphicsFormat.R8_UNorm;
+            descriptor.depthStencilFormat = GraphicsFormat.None;
+            descriptor.msaaSamples = 1;
+            TextureHandle mask = UniversalRenderer.CreateRenderGraphTexture(graph, descriptor, "Vision - objets visibles", true);
+            using var builder = graph.AddRasterRenderPass<ExemptionPassData>("Vision - objets visibles", out var data);
+            data.material = material;
+            data.renderers = renderers;
+            data.cullingMask = cullingMask;
+            builder.UseTexture(depth, AccessFlags.Read);
+            builder.SetRenderAttachment(mask, 0, AccessFlags.Write);
+            builder.SetRenderFunc(static (ExemptionPassData data, RasterGraphContext context) =>
+            {
+                foreach (Renderer renderer in data.renderers)
+                {
+                    if (renderer == null || !renderer.enabled || renderer.forceRenderingOff ||
+                        !renderer.gameObject.activeInHierarchy || renderer.shadowCastingMode == ShadowCastingMode.ShadowsOnly ||
+                        (data.cullingMask & (1 << renderer.gameObject.layer)) == 0)
+                    {
+                        continue;
+                    }
+
+                    Mesh mesh = renderer is SkinnedMeshRenderer skinned
+                        ? skinned.sharedMesh : renderer.GetComponent<MeshFilter>()?.sharedMesh;
+                    if (mesh == null)
+                        continue;
+
+                    for (int submesh = 0; submesh < mesh.subMeshCount; submesh++)
+                        context.cmd.DrawRenderer(renderer, data.material, submesh, 1);
+                }
+            });
+            return mask;
         }
 
         private static bool EmitsLight(Light light) =>
