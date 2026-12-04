@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -8,16 +9,20 @@ public sealed class S_Robot_Vision : MonoBehaviour
     [SerializeField] private S_Field_Of_View robotFieldOfView;
     [SerializeField] private Light characterHalo;
     [SerializeField] private Transform characterWithoutShadow;
-    [SerializeField] private Camera pickupCanvasCamera;
 
-    private Camera sceneCamera;
+    [Header("Visibilité dans le noir")]
+    [Tooltip("Les Canvas et les modèles 3D de ces objets échappent au masque lorsqu'ils sont actifs.")]
+    [SerializeField] private GameObject[] visibleInDarkness = System.Array.Empty<GameObject>();
+
+    private readonly HashSet<Renderer> visibleRenderers = new HashSet<Renderer>();
+    private WorldCanvasOverlay canvasOverlay;
 
     public S_Field_Of_View RobotFieldOfView => robotFieldOfView;
     public Light CharacterHalo => characterHalo;
+    internal IReadOnlyCollection<Renderer> VisibleRenderers => visibleRenderers;
 
     private void Awake()
     {
-        sceneCamera = GetComponent<Camera>();
         if (characterWithoutShadow == null)
             return;
 
@@ -27,27 +32,33 @@ public sealed class S_Robot_Vision : MonoBehaviour
 
     private void OnEnable()
     {
-        if (pickupCanvasCamera != null)
-            RenderPipelineManager.beginCameraRendering += SynchronizePickupCanvasCamera;
+        var worldCanvases = new HashSet<Canvas>();
+        foreach (GameObject selected in visibleInDarkness)
+        {
+            if (selected == null)
+                continue;
+
+            foreach (Canvas canvas in selected.GetComponentsInChildren<Canvas>(true))
+            {
+                if (canvas.isRootCanvas && canvas.renderMode == RenderMode.WorldSpace)
+                    worldCanvases.Add(canvas);
+            }
+
+            foreach (Renderer renderer in selected.GetComponentsInChildren<Renderer>(true))
+            {
+                if (renderer is MeshRenderer || renderer is SkinnedMeshRenderer)
+                    visibleRenderers.Add(renderer);
+            }
+        }
+
+        if (worldCanvases.Count > 0)
+            canvasOverlay = new WorldCanvasOverlay(GetComponent<Camera>(), worldCanvases);
     }
 
     private void OnDisable()
     {
-        RenderPipelineManager.beginCameraRendering -= SynchronizePickupCanvasCamera;
-    }
-
-    private void SynchronizePickupCanvasCamera(ScriptableRenderContext context, Camera camera)
-    {
-        if (camera != sceneCamera || pickupCanvasCamera == null)
-            return;
-
-        // Cinemachine a déjà mis à jour la projection de la caméra principale.
-        pickupCanvasCamera.orthographic = camera.orthographic;
-        pickupCanvasCamera.orthographicSize = camera.orthographicSize;
-        pickupCanvasCamera.fieldOfView = camera.fieldOfView;
-        pickupCanvasCamera.nearClipPlane = camera.nearClipPlane;
-        pickupCanvasCamera.farClipPlane = camera.farClipPlane;
-        pickupCanvasCamera.aspect = camera.aspect;
-        pickupCanvasCamera.projectionMatrix = camera.projectionMatrix;
+        canvasOverlay?.Dispose();
+        canvasOverlay = null;
+        visibleRenderers.Clear();
     }
 }
