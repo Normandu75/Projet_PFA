@@ -9,6 +9,8 @@ public class S_Character_Controller : MonoBehaviour
     private const float LegTurnDelay = 0.085f;
     private const float SmallSteeringAngle = 4f;
     private const float NewTurnAngle = 35f;
+    private const float CrateContactDistance = 0.07f;
+    private const float MinPushAlignment = 0.25f;
 
     [System.Serializable]
     public class LayerDetectionEntry
@@ -82,12 +84,18 @@ public class S_Character_Controller : MonoBehaviour
     private S_Procedural_Character_Animation proceduralAnimation;
     private bool gamepadCrouch;
     private float movementYaw;
+    private S_Pushable_Crate touchingCrate;
+    private Vector3 crateContactNormal;
+    private double crateContactTime = double.NegativeInfinity;
+    private Vector3 pushSurfaceNormal;
 
     public bool UsesProceduralAnimation =>
         proceduralAnimation != null && proceduralAnimation.isActiveAndEnabled;
     public bool IsCrouching { get; private set; }
     public float PlanarSpeed { get; private set; }
     public float TurnTime { get; private set; } = TurnDuration;
+    public S_Pushable_Crate PushedCrate { get; private set; }
+    public Vector3 PushSurfaceNormal => pushSurfaceNormal;
 
     public Vector3 MovementDirection
     {
@@ -320,6 +328,7 @@ public class S_Character_Controller : MonoBehaviour
     private void MoveProcedurally()
     {
         float dt = Time.fixedDeltaTime;
+        PushedCrate = null;
         if (!canMove || cam == null)
         {
             PlanarSpeed = 0f;
@@ -337,7 +346,12 @@ public class S_Character_Controller : MonoBehaviour
         {
             float targetSpeed = direction.magnitude * speed;
             float rate = PlanarSpeed < targetSpeed ? acceleration : deceleration;
-            planarVelocity = direction.normalized * Mathf.MoveTowards(PlanarSpeed, targetSpeed, rate * dt);
+            Vector3 heading = direction.normalized;
+            float requestedSpeed = Mathf.MoveTowards(PlanarSpeed, targetSpeed, rate * dt);
+            PushedCrate = FindPushableCrate(heading, out pushSurfaceNormal);
+            if (PushedCrate != null)
+                requestedSpeed = PushedCrate.Push(heading, requestedSpeed, dt);
+            planarVelocity = heading * requestedSpeed;
             TurnTowardsMovement(direction, dt);
         }
         else
@@ -351,8 +365,63 @@ public class S_Character_Controller : MonoBehaviour
             recoil = recoil.normalized * Mathf.Max(0f, hit.distance - 0.015f) / dt;
         }
 
-        PlanarSpeed = planarVelocity.magnitude;
+        PlanarSpeed = PushedCrate != null
+            ? Mathf.Clamp(Vector3.Dot(rigidBody.linearVelocity, direction.normalized), 0f, planarVelocity.magnitude)
+            : planarVelocity.magnitude;
         SetPlanarVelocity(planarVelocity + (recoiling ? recoil : Vector3.zero));
+    }
+
+    private S_Pushable_Crate FindPushableCrate(Vector3 heading, out Vector3 surfaceNormal)
+    {
+        surfaceNormal = Vector3.zero;
+        // Le sweep anticipe le premier contact. Les contacts physiques prennent le relais
+        // si la caisse et le joueur se touchent déjà.
+        if (rigidBody.SweepTest(heading, out RaycastHit hit, CrateContactDistance, QueryTriggerInteraction.Ignore) &&
+            hit.rigidbody != null && hit.rigidbody.TryGetComponent(out S_Pushable_Crate hitCrate) &&
+            hitCrate.isActiveAndEnabled && Vector3.Dot(heading, -hit.normal) > MinPushAlignment)
+        {
+            surfaceNormal = hit.normal;
+            return hitCrate;
+        }
+
+        if (touchingCrate != null && touchingCrate.isActiveAndEnabled &&
+            Time.fixedTimeAsDouble - crateContactTime <= Time.fixedDeltaTime * 1.5 &&
+            Vector3.Dot(heading, -crateContactNormal) > MinPushAlignment)
+        {
+            surfaceNormal = crateContactNormal;
+            return touchingCrate;
+        }
+
+        return null;
+    }
+
+    private void OnCollisionEnter(Collision collision) => RememberCrateContact(collision);
+
+    private void OnCollisionStay(Collision collision) => RememberCrateContact(collision);
+
+    private void RememberCrateContact(Collision collision)
+    {
+        if (!UsesProceduralAnimation || collision.rigidbody == null ||
+            !collision.rigidbody.TryGetComponent(out S_Pushable_Crate crate))
+            return;
+
+        Vector3 heading = MovementDirection.normalized;
+        double now = Time.fixedTimeAsDouble;
+        float bestAlignment = crateContactTime == now
+            ? Mathf.Max(MinPushAlignment, Vector3.Dot(heading, -crateContactNormal))
+            : MinPushAlignment;
+        for (int i = 0; i < collision.contactCount; i++)
+        {
+            Vector3 normal = collision.GetContact(i).normal;
+            float alignment = Vector3.Dot(heading, -normal);
+            if (alignment <= bestAlignment)
+                continue;
+
+            touchingCrate = crate;
+            crateContactNormal = normal;
+            crateContactTime = now;
+            bestAlignment = alignment;
+        }
     }
 
     private void TurnTowardsMovement(Vector3 direction, float dt)

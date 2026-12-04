@@ -32,12 +32,15 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
     private Vector3 baseHipPosition;
     private Vector3 pickupPoint;
     private Vector3 hitDirection;
+    private Vector3 leftPalmTarget;
+    private Vector3 rightPalmTarget;
     private bool poseApplied;
     private float crouch;
     private float robot;
     private float aim;
     private float locomotionWeight;
     private float sprintWeight;
+    private float pushWeight;
     private float headTurn;
     private float headTurnVelocity;
     private float torsoTurn;
@@ -131,6 +134,10 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
         float pickup = Gesture(pickupTime, PickupDuration, 0.29f, 0.39f) * (1f - robot);
         float clone = Gesture(cloneTime, CloneGestureDuration, 0.24f, 0.44f) * (1f - robot);
         float hit = Gesture(hitTime, HitDuration, 0.065f, 0.095f);
+        S_Pushable_Crate crate = movement.PushedCrate;
+        bool pushing = crate != null && lookingAhead;
+        pushWeight = Mathf.Lerp(pushWeight, pushing ? 1f : 0f, blend);
+        float push = pushWeight * (1f - Mathf.Max(Mathf.Max(pickup, clone), Mathf.Max(aim, hit))) * (1f - robot);
         float sprint = Mathf.InverseLerp(movement.walkSpeed, movement.runSpeed, movement.PlanarSpeed);
         locomotionWeight = Mathf.Lerp(locomotionWeight,
             Mathf.InverseLerp(0.12f, movement.walkSpeed, movement.PlanarSpeed), blend);
@@ -140,12 +147,12 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
         animator.speed = Mathf.Lerp(animator.speed, clipSpeed, blend);
 
         SaveBasePose();
-        float stride = ApplyLowerBody(pickup, hit);
-        ApplyTorso(locomotionWeight, sprintWeight, pickup, clone, hit);
-        ApplyArms(stride, locomotionWeight, pickup, clone, hit);
+        float stride = ApplyLowerBody(pickup, hit, push);
+        ApplyTorso(locomotionWeight, sprintWeight, pickup, clone, hit, push);
+        ApplyArms(stride, locomotionWeight, pickup, clone, hit, push, pushing ? crate : null);
     }
 
-    private float ApplyLowerBody(float pickup, float hit)
+    private float ApplyLowerBody(float pickup, float hit, float push)
     {
         Transform leftFoot = Bone(HumanBodyBones.LeftFoot);
         Transform rightFoot = Bone(HumanBodyBones.RightFoot);
@@ -153,13 +160,13 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
         Vector3 rightTarget = rightFoot != null ? rightFoot.position : transform.position;
         float stride = Mathf.Clamp(Vector3.Dot(leftTarget - rightTarget, transform.forward) / 0.6f, -1f, 1f);
         float depth = Mathf.Max(crouch * crouchDepth, pickup * 0.28f);
-        Vector3 hipsOffset = -transform.up * (depth + hit * 0.055f)
-            - transform.forward * (depth * 0.31f + hit * 0.12f);
+        Vector3 hipsOffset = -transform.up * (depth + hit * 0.055f + push * 0.07f)
+            + transform.forward * (push * 0.065f - depth * 0.31f - hit * 0.12f);
         hips.position += hipsOffset;
 
         Vector3 forward = transform.forward;
         // En marche et en course, les clips pilotent les appuis.
-        float weight = Mathf.Clamp01(crouch + pickup + hit);
+        float weight = Mathf.Clamp01(crouch + pickup + hit + push);
         SolveLimb(HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot,
             leftTarget, forward, weight);
         SolveLimb(HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot,
@@ -167,9 +174,10 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
         return stride;
     }
 
-    private void ApplyTorso(float move, float sprint, float pickup, float clone, float hit)
+    private void ApplyTorso(float move, float sprint, float pickup, float clone, float hit, float push)
     {
-        float bend = 17f * crouch + 26f * pickup + 4f * move + 7f * sprint - 18f * hit;
+        float effort = 18f + Mathf.Sin(Time.time * 7f) * 2f;
+        float bend = 17f * crouch + 26f * pickup + 4f * move + 7f * sprint - 18f * hit + effort * push;
         float twist = torsoTurn + 8f * aim - 8f * pickup + 9f * clone;
         RotateBone(HumanBodyBones.Spine, bend, twist * 0.4f, 0f);
         RotateBone(HumanBodyBones.Chest, bend * 0.55f + 6f * robot, twist * 0.6f, 0f);
@@ -180,7 +188,7 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
             lookYaw - neckYaw - 8f * aim, 0f);
     }
 
-    private void ApplyArms(float stride, float move, float pickup, float clone, float hit)
+    private void ApplyArms(float stride, float move, float pickup, float clone, float hit, float push, S_Pushable_Crate crate)
     {
         Transform left = Bone(HumanBodyBones.LeftUpperArm);
         Transform right = Bone(HumanBodyBones.RightUpperArm);
@@ -197,7 +205,7 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
         float aiming = grenade != null ? aim * (1f - Mathf.Max(pickup, clone)) * (1f - hit) : 0f;
         float watch = clone * (1f - hit);
         float reach = pickup * (1f - hit) * (1f - watch);
-        float swing = stride * move * (1f - Mathf.Max(aiming, Mathf.Max(watch, Mathf.Max(screen, hit))));
+        float swing = stride * move * (1f - push) * (1f - Mathf.Max(aiming, Mathf.Max(watch, Mathf.Max(screen, hit))));
         RotateBone(HumanBodyBones.LeftUpperArm, 7f * swing, 0f, 0f);
         RotateBone(HumanBodyBones.RightUpperArm, -7f * swing * (1f - reach), 0f, 0f);
         Vector3 leftTarget = shoulderCenter + forward * 0.36f - up * 0.25f - side * 0.12f;
@@ -220,9 +228,18 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
             BlendHandTarget(ref leftTarget, ref leftWeight, wrist, watch);
         }
 
+        if (crate != null)
+        {
+            leftPalmTarget = crate.GetPalmTarget(left.position, movement.PushSurfaceNormal);
+            rightPalmTarget = crate.GetPalmTarget(right.position, movement.PushSurfaceNormal);
+        }
+
+        if (push > 0f)
+            BlendHandTarget(ref leftTarget, ref leftWeight, leftPalmTarget, push);
+
         SolveLimb(HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand,
             leftTarget, -side - up, leftWeight, false);
-        RotateBone(HumanBodyBones.LeftHand, 5f * swing - 16f * watch, 20f * watch, 32f * watch);
+        RotateBone(HumanBodyBones.LeftHand, 5f * swing - 16f * watch - 23f * push, 20f * watch, 32f * watch);
 
         if (watch > 0f)
         {
@@ -238,10 +255,13 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
             BlendHandTarget(ref rightTarget, ref rightWeight, grab, reach);
         }
 
+        if (push > 0f)
+            BlendHandTarget(ref rightTarget, ref rightWeight, rightPalmTarget, push);
+
         SolveLimb(HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand,
             rightTarget, side - up, rightWeight, false);
         RotateBone(HumanBodyBones.RightHand,
-            -5f * swing * (1f - reach) - 15f * aiming + 13f * watch, -10f * reach, 12f * hit);
+            -5f * swing * (1f - reach) - 15f * aiming + 13f * watch - 23f * push, -10f * reach, 12f * hit);
     }
 
     private static void BlendHandTarget(ref Vector3 target, ref float weight, Vector3 next, float influence)
