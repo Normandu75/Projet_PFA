@@ -16,7 +16,9 @@ public class S_Robot_Follow_Player : MonoBehaviour
     private Rigidbody body;
     private S_Procedural_Robot_Movement robotMovement;
     private Transform player;
-    private Vector3 followOffset;
+    private Transform orbitCamera;
+    private float followDistance;
+    private float followHeight;
     private bool following;
     private bool initialized;
     private bool attached;
@@ -27,7 +29,7 @@ public class S_Robot_Follow_Player : MonoBehaviour
     private float currentYaw;
     private float yawVelocity;
 
-    public bool IsFollowing => following && isActiveAndEnabled && player != null;
+    public bool IsFollowing => following && isActiveAndEnabled && player != null && orbitCamera != null;
     public Vector3 MovementVelocity { get; private set; }
     public Vector3 FollowHeading => Quaternion.AngleAxis(currentYaw, Vector3.up) * Vector3.forward;
 
@@ -65,7 +67,7 @@ public class S_Robot_Follow_Player : MonoBehaviour
         if (!IsFollowing)
             return;
 
-        Vector3 position = player.position + followOffset;
+        Vector3 position = GetFollowPosition();
         float dt = Time.deltaTime;
         MovementVelocity = dt > 0f ? (position - previousPosition) / dt : Vector3.zero;
         previousPosition = position;
@@ -73,18 +75,27 @@ public class S_Robot_Follow_Player : MonoBehaviour
         if (dt > 0f)
             currentYaw = Mathf.SmoothDampAngle(currentYaw, followYaw, ref yawVelocity, yawSmoothTime);
 
-        // Le repère reste fixe dans le monde lorsque le personnage pivote.
         transform.SetPositionAndRotation(position, GetFollowRotation());
     }
 
-    public void Configure(Transform playerTransform, Transform anchor)
+    public void Configure(Transform playerTransform, Transform anchor, Transform isometricCamera)
     {
         player = playerTransform;
-        if (player == null)
+        orbitCamera = isometricCamera;
+        if (player == null || orbitCamera == null)
             return;
 
-        followOffset = anchor != null ? anchor.position - player.position : Vector3.zero;
-        SetFollowYaw(player.eulerAngles.y);
+        Vector3 offset = anchor != null ? anchor.position - player.position : Vector3.forward;
+        followHeight = offset.y;
+        followDistance = Vector3.ProjectOnPlane(offset, Vector3.up).magnitude;
+        Vector3 forward = orbitCamera.forward;
+        SetFollowYaw(Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg);
+    }
+
+    private Vector3 GetFollowPosition()
+    {
+        Vector3 forward = Vector3.ProjectOnPlane(orbitCamera.forward, Vector3.up).normalized;
+        return player.position + forward * followDistance + Vector3.up * followHeight;
     }
 
     public void SetFollowing(bool shouldFollow)
@@ -136,7 +147,7 @@ public class S_Robot_Follow_Player : MonoBehaviour
 
         currentYaw = followYaw;
         yawVelocity = 0f;
-        previousPosition = player.position + followOffset;
+        previousPosition = GetFollowPosition();
         MovementVelocity = Vector3.zero;
         transform.SetPositionAndRotation(previousPosition, GetFollowRotation());
         attached = true;

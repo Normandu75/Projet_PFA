@@ -43,6 +43,7 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
         private static readonly int RobotOriginRange = Shader.PropertyToID("_RobotOriginRange");
         private static readonly int RobotDirectionCone = Shader.PropertyToID("_RobotDirectionCone");
         private static readonly int CharacterOriginRange = Shader.PropertyToID("_CharacterOriginRange");
+        private static readonly int ShadowVisibility = Shader.PropertyToID("_ShadowVisibility");
         private static readonly int LightShadowIndices = Shader.PropertyToID("_LightShadowIndices");
         private static readonly int ExemptionMask = Shader.PropertyToID("_ExemptionMask");
 
@@ -57,6 +58,7 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
             public Vector4 robotDirectionCone;
             public Vector4 characterOriginRange;
             public Vector4 lightShadowIndices;
+            public float shadowVisibility;
             public TextureHandle exemptionMask;
         }
 
@@ -107,6 +109,7 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
             }
 
             data.characterOriginRange = hasHalo ? WithW(halo.transform.position, halo.range) : Vector4.zero;
+            data.shadowVisibility = vision.ShadowVisibility;
             data.lightShadowIndices = new Vector4(-1f, -1f, 0f, 0f);
             data.exemptionMask = exemptionMask;
             builder.UseTexture(exemptionMask, AccessFlags.Read);
@@ -129,6 +132,7 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
                 block.SetVector(RobotDirectionCone, data.robotDirectionCone);
                 block.SetVector(CharacterOriginRange, data.characterOriginRange);
                 block.SetVector(LightShadowIndices, data.lightShadowIndices);
+                block.SetFloat(ShadowVisibility, data.shadowVisibility);
                 block.SetTexture(ExemptionMask, (Texture)data.exemptionMask);
                 context.cmd.DrawProcedural(Matrix4x4.identity, data.material, 0, MeshTopology.Triangles, 3, 1, block);
             });
