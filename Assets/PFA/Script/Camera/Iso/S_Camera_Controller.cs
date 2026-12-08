@@ -65,6 +65,7 @@ public class S_Camera_Controller : MonoBehaviour
     private int surfaceLayerMask;
     private Coroutine cameraSwitchRoutine;
     private bool cameraSwitchInProgress;
+    private bool quickSlotWasActive;
 
     public bool IsProceduralRobotMode => robotTarget != null
         && (robotTarget.GetComponent<S_Procedural_Animation>() != null
@@ -394,18 +395,43 @@ public class S_Camera_Controller : MonoBehaviour
 
     private IEnumerator SwitchCameraWithFade(bool useRobotCamera)
     {
-        bool quickSlotWasActive = Quick != null && Quick.activeSelf;
+        quickSlotWasActive = Quick != null && Quick.activeSelf;
         if (Quick != null)
             Quick.SetActive(false);
 
-        ApplyCameraMode(useRobotCamera);
         yield return FadeScreen(1f, cameraFadeDuration);
 
-        while (cameraBrain != null && cameraBrain.IsBlending)
+        if (CanSwitchCamera())
+        {
+            ApplyCameraMode(useRobotCamera);
+            // Laisse Cinemachine afficher la nouvelle caméra sous l'écran noir.
             yield return null;
+            while (cameraBrain != null && cameraBrain.isActiveAndEnabled && cameraBrain.IsBlending)
+                yield return null;
+        }
 
         yield return FadeScreen(0f, cameraFadeDuration);
+        FinishCameraSwitch();
+    }
 
+    private void OnDisable()
+    {
+        if (cameraSwitchRoutine == null)
+            return;
+
+        StopCoroutine(cameraSwitchRoutine);
+        if (image != null)
+        {
+            Color screenColor = image.color;
+            screenColor.a = 0f;
+            image.color = screenColor;
+        }
+
+        FinishCameraSwitch();
+    }
+
+    private void FinishCameraSwitch()
+    {
         if (Quick != null)
             Quick.SetActive(quickSlotWasActive);
 
