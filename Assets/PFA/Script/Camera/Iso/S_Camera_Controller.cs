@@ -185,11 +185,6 @@ public class S_Camera_Controller : MonoBehaviour
                     robotFollower =
                         robotTarget.gameObject.AddComponent<S_Robot_Follow_Player>();
                 }
-
-                robotFollower.Configure(
-                    player,
-                    FindChildTransformIncludingInactive(player, "Robot_Pos")
-                );
             }
         }
 
@@ -219,6 +214,9 @@ public class S_Camera_Controller : MonoBehaviour
         height = cameraOffset.y;
 
         ApplyOrbitRotation();
+        if (robotFollower != null)
+            robotFollower.Configure(player, FindChildTransformIncludingInactive(player, "Robot_Pos"), cam);
+
         SetCameraMode(false);
     }
 
@@ -259,6 +257,8 @@ public class S_Camera_Controller : MonoBehaviour
         else
         {
             CameraRotation();
+            if (Gamepad.current != null)
+                AimRobotFollower(Gamepad.current.rightStick.ReadValue());
             CameraZoom();
         }
     }
@@ -275,8 +275,6 @@ public class S_Camera_Controller : MonoBehaviour
                 pendingOrbitSteps++;
             if (gamepad.leftShoulder.wasPressedThisFrame)
                 pendingOrbitSteps--;
-
-            AimRobotFollower(gamepad.rightStick.ReadValue());
         }
 
         if (!orbitStepInProgress)
@@ -313,7 +311,7 @@ public class S_Camera_Controller : MonoBehaviour
 
     private void AimRobotFollower(Vector2 input)
     {
-        if (robotFollower == null)
+        if (robotFollower == null || cam == null)
             return;
 
         S_Character_Controller controller = S_Character_Controller.instance;
@@ -321,12 +319,9 @@ public class S_Camera_Controller : MonoBehaviour
         if (input.sqrMagnitude <= deadzone * deadzone)
             return;
 
-        Camera mainCamera = Camera.main;
-        Transform movementCamera = controller != null && controller.cam != null
-            ? controller.cam.transform
-            : mainCamera != null ? mainCamera.transform : cam;
-        Vector3 forward = Vector3.ProjectOnPlane(movementCamera.forward, Vector3.up).normalized;
-        Vector3 right = Vector3.ProjectOnPlane(movementCamera.right, Vector3.up).normalized;
+        // La caméra rendue peut encore mélanger les deux vues pendant le fondu.
+        Vector3 forward = Vector3.ProjectOnPlane(cam.forward, Vector3.up).normalized;
+        Vector3 right = Vector3.ProjectOnPlane(cam.right, Vector3.up).normalized;
         Vector3 direction = right * input.x + forward * input.y;
         if (direction.sqrMagnitude > 0.001f)
             robotFollower.SetFollowYaw(Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg);
@@ -489,10 +484,15 @@ public class S_Camera_Controller : MonoBehaviour
 
     private void SetCameraMode(bool useRobotCamera)
     {
+        bool returningToPlayer = robotMode && !useRobotCamera;
         robotMode = useRobotCamera;
 
         if (robotFollower != null)
+        {
             robotFollower.SetFollowing(!robotMode);
+            if (returningToPlayer && robotCameraController != null)
+                robotCameraController.RestoreFollowOrientation();
+        }
 
         if (cam != null)
             cam.gameObject.SetActive(!robotMode);

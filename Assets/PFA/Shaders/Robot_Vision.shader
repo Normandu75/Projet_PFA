@@ -30,6 +30,7 @@ Shader "Hidden/ProjetPFA/RobotVision"
                 float4 _RobotDirectionCone;
                 float4 _CharacterOriginRange;
                 float4 _LightShadowIndices;
+                float _ShadowVisibility;
             CBUFFER_END
 
             half LightVisibility(float shadowIndex, float3 positionWS, float3 towardLight)
@@ -97,7 +98,8 @@ Shader "Hidden/ProjetPFA/RobotVision"
 
                 float3 positionWS = ComputeWorldSpacePosition(uv, depth, UNITY_MATRIX_I_VP);
                 half visibility = max(RobotBeam(positionWS), CharacterHalo(positionWS));
-                return half4(visibility, visibility, visibility, 1.0h);
+                half brightness = lerp(_ShadowVisibility, 1.0h, visibility);
+                return half4(brightness, brightness, brightness, 1.0h);
             }
             ENDHLSL
         }

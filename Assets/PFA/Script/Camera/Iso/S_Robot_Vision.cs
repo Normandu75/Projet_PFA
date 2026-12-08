@@ -11,6 +11,8 @@ public sealed class S_Robot_Vision : MonoBehaviour
     [SerializeField] private Transform characterWithoutShadow;
 
     [Header("Visibilité dans le noir")]
+    [SerializeField, Range(0f, 1f), Tooltip("Part de la couleur du décor conservée en dehors du faisceau et du halo.")]
+    private float shadowVisibility;
     [Tooltip("Les Canvas et les modèles 3D de ces objets échappent au masque lorsqu'ils sont actifs.")]
     [SerializeField] private GameObject[] visibleInDarkness = System.Array.Empty<GameObject>();
 
@@ -19,6 +21,7 @@ public sealed class S_Robot_Vision : MonoBehaviour
 
     public S_Field_Of_View RobotFieldOfView => robotFieldOfView;
     public Light CharacterHalo => characterHalo;
+    internal float ShadowVisibility => shadowVisibility;
     internal IReadOnlyCollection<Renderer> VisibleRenderers => visibleRenderers;
 
     private void Awake()

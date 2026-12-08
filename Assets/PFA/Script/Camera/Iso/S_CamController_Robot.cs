@@ -162,6 +162,19 @@ public class S_CamController_Robot : MonoBehaviour
         cam = cameraTransform;
     }
 
+    public void RestoreFollowOrientation()
+    {
+        // Le pivot suit de nouveau le repère du robot utilisé pour le faisceau.
+        if (orientation != null)
+            orientation.localRotation = orientationLocalRotation;
+        if (cam != null)
+            cam.localRotation = Quaternion.identity;
+
+        lookInput = Vector2.zero;
+        returningToGround = false;
+        wasOnWall = false;
+    }
+
     public void AdjustYawForBodyTurn(float bodyYawDelta)
     {
         yaw = Mathf.DeltaAngle(0f, yaw - bodyYawDelta);
