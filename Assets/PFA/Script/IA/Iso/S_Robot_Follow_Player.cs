@@ -87,6 +87,7 @@ public class S_Robot_Follow_Player : MonoBehaviour
     {
         energy = batteryDuration;
         initialized = true;
+        UpdateEnergyBar();
         if (IsFollowing)
             AttachToPlayer();
     }
