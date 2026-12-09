@@ -24,6 +24,7 @@ Shader "Hidden/ProjetPFA/RobotVision"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
 
             TEXTURE2D_X(_ExemptionMask);
+            #define MAX_DOOR_LIGHTS 8
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _RobotOriginRange;
@@ -31,6 +32,8 @@ Shader "Hidden/ProjetPFA/RobotVision"
                 float4 _CharacterOriginRange;
                 float4 _LightShadowIndices;
                 float4 _WaitingOriginRange;
+                float4 _DoorLightOrigins[MAX_DOOR_LIGHTS];
+                float _DoorLightCount;
                 float _ShadowVisibility;
             CBUFFER_END
 
@@ -79,6 +82,16 @@ Shader "Hidden/ProjetPFA/RobotVision"
                     _LightShadowIndices.y, positionWS, towardLight / max(distanceToLight, 0.0001));
             }
 
+            half PointLightReveal(float3 positionWS, float4 originRange)
+            {
+                float range = originRange.w;
+                float distanceToLight = distance(positionWS, originRange.xyz);
+                if (distanceToLight >= range)
+                    return 0.0h;
+
+                return 1.0h - smoothstep(range * 0.65, range, distanceToLight);
+            }
+
             half4 Fragment(Varyings input) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
@@ -99,12 +112,9 @@ Shader "Hidden/ProjetPFA/RobotVision"
 
                 float3 positionWS = ComputeWorldSpacePosition(uv, depth, UNITY_MATRIX_I_VP);
                 half visibility = max(RobotBeam(positionWS), CharacterHalo(positionWS));
-                float waitingRange = _WaitingOriginRange.w;
-                if (waitingRange > 0.0)
-                {
-                    float distanceToRobot = distance(positionWS, _WaitingOriginRange.xyz);
-                    visibility = max(visibility, 1.0 - smoothstep(waitingRange * 0.65, waitingRange, distanceToRobot));
-                }
+                visibility = max(visibility, PointLightReveal(positionWS, _WaitingOriginRange));
+                [loop] for (int i = 0; i < (int)_DoorLightCount; i++)
+                    visibility = max(visibility, PointLightReveal(positionWS, _DoorLightOrigins[i]));
                 half brightness = lerp(_ShadowVisibility, 1.0h, visibility);
                 return half4(brightness, brightness, brightness, 1.0h);
             }

@@ -2,15 +2,16 @@ using UnityEngine;
 
 public class S_Button_Door : MonoBehaviour
 {
-    void OnTriggerEnter(Collider other)
+    private void OnTriggerEnter(Collider other)
     {
-        if (other.CompareTag("Ally") && S_Door_Controller.instance != null)
-        {
-            int buttonIndex = S_Door_Controller.instance.buttonDoors.IndexOf(gameObject);
-            S_Door_Controller.instance.UnlockDoor(buttonIndex);
-            S_Door_Controller.instance.ChangeLightColor(buttonIndex, Color.green);
+        S_Door_Controller controller = S_Door_Controller.instance;
+        if (controller == null)
+            return;
 
-            Debug.Log("Ouverture possible");
-        }
+        Rigidbody actor = other.attachedRigidbody;
+        bool isAlly = other.CompareTag("Ally") ||
+            (actor != null && (actor.CompareTag("Ally") || actor.TryGetComponent(out S_Procedural_Robot_Movement _)));
+        if (isAlly)
+            controller.UnlockDoor(controller.buttonDoors.IndexOf(gameObject));
     }
 }

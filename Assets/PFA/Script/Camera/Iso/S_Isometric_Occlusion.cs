@@ -441,18 +441,26 @@ public sealed class S_Isometric_Occlusion : MonoBehaviour
             if (source == null || source.renderQueue >= (int)RenderQueue.Transparent)
                 continue;
 
-            var material = new Material(fadeShader) { hideFlags = HideFlags.HideAndDontSave };
-            int texture = source.HasProperty(BaseMap) ? BaseMap : MainTex;
-            if (source.HasProperty(texture))
+            var material = new Material(source) { shader = fadeShader, hideFlags = HideFlags.HideAndDontSave };
+            foreach (LocalKeyword keyword in source.enabledKeywords)
             {
-                material.SetTexture(BaseMap, source.GetTexture(texture));
-                material.SetTextureScale(BaseMap, source.GetTextureScale(texture));
-                material.SetTextureOffset(BaseMap, source.GetTextureOffset(texture));
+                LocalKeyword fadeKeyword = fadeShader.keywordSpace.FindKeyword(keyword.name);
+                if (fadeKeyword.isValid)
+                    material.EnableKeyword(fadeKeyword);
             }
 
-            int color = source.HasProperty(BaseColor) ? BaseColor : ColorProperty;
-            if (source.HasProperty(color))
-                material.SetColor(BaseColor, source.GetColor(color));
+            if (source.shader.name == "Universal Render Pipeline/Unlit")
+                material.EnableKeyword("_OCCLUSION_UNLIT");
+
+            if (!source.HasProperty(BaseMap) && source.HasProperty(MainTex))
+            {
+                material.SetTexture(BaseMap, source.GetTexture(MainTex));
+                material.SetTextureScale(BaseMap, source.GetTextureScale(MainTex));
+                material.SetTextureOffset(BaseMap, source.GetTextureOffset(MainTex));
+            }
+
+            if (!source.HasProperty(BaseColor) && source.HasProperty(ColorProperty))
+                material.SetColor(BaseColor, source.GetColor(ColorProperty));
 
             cutout[i] = material;
             converted = true;
