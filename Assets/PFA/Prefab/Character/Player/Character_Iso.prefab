@@ -424,7 +424,7 @@ MonoBehaviour:
   maxSurfaceNormalAngle: 20
   surfaceCheckDistance: 3
   image: {fileID: 0}
-  cameraFadeDuration: 0.25
+  cameraFadeDuration: 0.5
   cameraDamping: {x: 0.35, y: 0.45, z: 0.35}
   targetZoom: 8.5
   zoomSmoothTime: 0.2
