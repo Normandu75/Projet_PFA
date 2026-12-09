@@ -12456,11 +12456,11 @@ MonoBehaviour:
     - 'Swan : Je ne vois rien.'
     - 'I.O : Activation de la lampe.'
     speakers:
-    - Character1
     - Character2
     - Character1
     - Character2
     - Character1
+    - Character2
   - lines:
     - "Swan : Qu'est-ce qu'il c'est pass\xE9 ici ?"
     - "I.O : Le complexe a \xE9t\xE9 infect\xE9 par un virus organique, les machines

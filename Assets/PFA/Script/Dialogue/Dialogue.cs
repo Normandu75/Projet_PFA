@@ -75,9 +75,9 @@ public class Dialogue : MonoBehaviour
     string GetColoredLine()     //Affiche la ligne de dialogue actuelle avec la couleur appropriée pour le personnage qui parle
     {
         string colorHex = ColorUtility.ToHtmlStringRGB(
-            currentDialogue.speakers[index] == "Character1" ? character1Color : character2Color);
+            currentDialogue.speakers[index] == "Character1" ? character1Color : character2Color); 
 
-        return "<color=#" + colorHex + ">" +
+        return "<color=#" + colorHex + ">" +  // Ajoute la couleur appropriée au texte
             currentDialogue.lines[index] +
             "</color>";
     }
@@ -87,12 +87,12 @@ public class Dialogue : MonoBehaviour
         isTyping = true;
 
         string colorHex = ColorUtility.ToHtmlStringRGB(
-            currentDialogue.speakers[index] == "Personnage1"
+            currentDialogue.speakers[index] == "Character1"   // Vérifie quel personnage parle pour déterminer la couleur du texte
             ? character1Color
             : character2Color
         );
 
-        textComponent.text = "<color=#" + colorHex + ">";
+        textComponent.text = "<color=#" + colorHex + ">";  // Ajoute la couleur appropriée au texte
 
         foreach (char c in currentDialogue.lines[index].ToCharArray())
         {
@@ -102,7 +102,7 @@ public class Dialogue : MonoBehaviour
             yield return new WaitForSecondsRealtime(textSpeed);
         }
 
-        textComponent.text += "</color>";
+        textComponent.text += "</color>"; 
 
         isTyping = false;
 
