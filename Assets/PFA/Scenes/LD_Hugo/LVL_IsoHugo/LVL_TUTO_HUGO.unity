@@ -6449,7 +6449,6 @@ MonoBehaviour:
   waitingLightColor: {r: 0.35, g: 0.8, b: 1, a: 1}
   waitingLightIntensity: 3
   waitingLightRange: 2.5
-  energyCanvas: {fileID: 0}
   energyBar: {fileID: 2100430007}
   ventBox: {fileID: 489410196}
   ventSpawn: {fileID: 325804738}
@@ -28302,12 +28301,12 @@ GameObject:
   - component: {fileID: 2100430006}
   - component: {fileID: 2100430007}
   m_Layer: 5
-  m_Name: Scrollbar
+  m_Name: Robot Energy Bar
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &2100430004
 RectTransform:
   m_ObjectHideFlags: 0
@@ -28317,16 +28316,16 @@ RectTransform:
   m_GameObject: {fileID: 2100430003}
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 0.008, y: 0.008, z: 0.008}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 2100430009}
   m_Father: {fileID: 251348102}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -661, y: -320}
-  m_SizeDelta: {x: 42577.863, y: 6661.914}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 0, y: 0}
+  m_AnchoredPosition: {x: 125, y: 220}
+  m_SizeDelta: {x: 200, y: 32}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &2100430005
 CanvasRenderer:

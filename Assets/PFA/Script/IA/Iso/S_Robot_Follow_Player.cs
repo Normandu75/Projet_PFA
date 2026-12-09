@@ -24,7 +24,6 @@ public class S_Robot_Follow_Player : MonoBehaviour
     [SerializeField, Min(0f)] private float waitingLightRange = 2.5f;
 
     [Header("Recharge")]
-    [SerializeField] private Canvas energyCanvas;
     [SerializeField] private Scrollbar energyBar;
     private const float RechargeDuration = 1f;
     private const float RechargeDisplayTime = 0.6f;
@@ -259,17 +258,16 @@ public class S_Robot_Follow_Player : MonoBehaviour
 
     private void UpdateEnergyBar()
     {
-        if (energyCanvas == null || energyBar == null)
+        if (energyBar == null)
             return;
 
-        if (IsRecharging || displayRemaining > 0f)
-        {
-            energyCanvas.transform.position = transform.position + Vector3.up * 0.95f;
+        bool robotView = S_Camera_Controller.instance != null && S_Camera_Controller.instance.robotMode;
+        bool visible = requirePickup && (robotView || IsRecharging || displayRemaining > 0f);
+        if (energyBar.gameObject.activeSelf != visible)
+            energyBar.gameObject.SetActive(visible);
+
+        if (visible)
             energyBar.size = Mathf.Clamp01(energy / batteryDuration);
-            energyCanvas.enabled = true;
-        }
-        else if (energyCanvas.enabled)
-            energyCanvas.enabled = false;
     }
 
     private void LateUpdate()
