@@ -80,6 +80,14 @@ public class QuickItemController : MonoBehaviour
         if (inventory.GetQuickItemAmount() <= 0 || item.energyAmount <= 0)
             return;
 
+        S_Camera_Controller cameraController = S_Camera_Controller.instance;
+        if (cameraController != null && cameraController.UsesRobotPickup)
+        {
+            if (cameraController.TryRechargeRobot(item.energyAmount))
+                inventory.RemoveQuickItem();
+            return;
+        }
+
         float useRangeSqr = batteryUseRange * batteryUseRange;
         S_Energy_Ally[] allies =
             FindObjectsByType<S_Energy_Ally>(FindObjectsSortMode.None);

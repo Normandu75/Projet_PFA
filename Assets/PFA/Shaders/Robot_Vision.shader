@@ -30,6 +30,7 @@ Shader "Hidden/ProjetPFA/RobotVision"
                 float4 _RobotDirectionCone;
                 float4 _CharacterOriginRange;
                 float4 _LightShadowIndices;
+                float4 _WaitingOriginRange;
                 float _ShadowVisibility;
             CBUFFER_END
 
@@ -98,6 +99,12 @@ Shader "Hidden/ProjetPFA/RobotVision"
 
                 float3 positionWS = ComputeWorldSpacePosition(uv, depth, UNITY_MATRIX_I_VP);
                 half visibility = max(RobotBeam(positionWS), CharacterHalo(positionWS));
+                float waitingRange = _WaitingOriginRange.w;
+                if (waitingRange > 0.0)
+                {
+                    float distanceToRobot = distance(positionWS, _WaitingOriginRange.xyz);
+                    visibility = max(visibility, 1.0 - smoothstep(waitingRange * 0.65, waitingRange, distanceToRobot));
+                }
                 half brightness = lerp(_ShadowVisibility, 1.0h, visibility);
                 return half4(brightness, brightness, brightness, 1.0h);
             }

@@ -235,7 +235,17 @@ public class S_Camera_Controller : MonoBehaviour
     {
         SwitchCamera();
 
-        if (robotMode)
+        if (robotMode && robotFollower != null && cameraSwitchRoutine == null)
+        {
+            robotFollower.DrainBattery(Time.deltaTime);
+            if (robotFollower.BatteryEmpty)
+            {
+                robotFollower.StopForPickup();
+                RequestCameraSwitch(false);
+            }
+        }
+
+        if (robotMode && (robotFollower == null || !robotFollower.BatteryEmpty))
         {
             if (robotCameraController != null)
             {
@@ -255,7 +265,7 @@ public class S_Camera_Controller : MonoBehaviour
                 robotCameraController.MoveCamera();
             }
         }
-        else
+        else if (!robotMode)
         {
             CameraRotation();
             if (Gamepad.current != null)
@@ -312,7 +322,7 @@ public class S_Camera_Controller : MonoBehaviour
 
     private void AimRobotFollower(Vector2 input)
     {
-        if (robotFollower == null || cam == null)
+        if (robotFollower == null || robotFollower.IsWaiting || cam == null)
             return;
 
         S_Character_Controller controller = S_Character_Controller.instance;
@@ -380,20 +390,26 @@ public class S_Camera_Controller : MonoBehaviour
             if (!CanSwitchCamera())
                 return;
 
-            bool useRobotCamera = !robotMode;
-            if (image == null)
-                ApplyCameraMode(useRobotCamera);
-            else
-            {
-                cameraSwitchInProgress = true;
-                UpdateCharacterMovementAvailability();
-                cameraSwitchRoutine =
-                    StartCoroutine(SwitchCameraWithFade(useRobotCamera));
-            }
+            RequestCameraSwitch(!robotMode);
         }
     }
 
-    private IEnumerator SwitchCameraWithFade(bool useRobotCamera)
+    private void RequestCameraSwitch(bool useRobotCamera)
+    {
+        Transform ventExit = !useRobotCamera && robotFollower != null && robotFollower.RequiresPickup
+            ? robotFollower.FindVentExit()
+            : null;
+        if (image == null)
+            ApplyCameraMode(useRobotCamera, ventExit);
+        else
+        {
+            cameraSwitchInProgress = true;
+            UpdateCharacterMovementAvailability();
+            cameraSwitchRoutine = StartCoroutine(SwitchCameraWithFade(useRobotCamera, ventExit));
+        }
+    }
+
+    private IEnumerator SwitchCameraWithFade(bool useRobotCamera, Transform ventExit)
     {
         quickSlotWasActive = Quick != null && Quick.activeSelf;
         if (Quick != null)
@@ -403,7 +419,7 @@ public class S_Camera_Controller : MonoBehaviour
 
         if (CanSwitchCamera())
         {
-            ApplyCameraMode(useRobotCamera);
+            ApplyCameraMode(useRobotCamera, ventExit);
             // Laisse Cinemachine afficher la nouvelle caméra sous l'écran noir.
             yield return null;
             while (cameraBrain != null && cameraBrain.isActiveAndEnabled && cameraBrain.IsBlending)
@@ -459,7 +475,7 @@ public class S_Camera_Controller : MonoBehaviour
         image.color = screenColor;
     }
 
-    private void ApplyCameraMode(bool useRobotCamera)
+    private void ApplyCameraMode(bool useRobotCamera, Transform ventExit)
     {
         if (robotController != null)
         {
@@ -474,11 +490,20 @@ public class S_Camera_Controller : MonoBehaviour
                 robotCollider.isTrigger = !useRobotCamera;
         }
 
-        SetCameraMode(useRobotCamera);
+        SetCameraMode(useRobotCamera, ventExit);
     }
+
+    public bool UsesRobotPickup => robotFollower != null && robotFollower.RequiresPickup;
+
+    public bool TryRechargeRobot(int percentage) =>
+        !robotMode && !cameraSwitchInProgress && robotFollower != null &&
+        robotFollower.TryRecharge(percentage);
 
     private bool CanSwitchCamera()
     {
+        if (robotFollower != null && robotFollower.RequiresPickup)
+            return robotMode || !robotFollower.IsWaiting && !robotFollower.BatteryEmpty && !robotFollower.IsRecharging;
+
         if (robotMovement == null || player == null)
             return true;
 
@@ -508,14 +533,17 @@ public class S_Camera_Controller : MonoBehaviour
         return false;
     }
 
-    private void SetCameraMode(bool useRobotCamera)
+    private void SetCameraMode(bool useRobotCamera, Transform ventExit = null)
     {
         bool returningToPlayer = robotMode && !useRobotCamera;
         robotMode = useRobotCamera;
 
         if (robotFollower != null)
         {
-            robotFollower.SetFollowing(!robotMode);
+            if (returningToPlayer && robotFollower.RequiresPickup)
+                robotFollower.WaitForPickup(ventExit);
+            else
+                robotFollower.SetFollowing(!robotMode);
             if (returningToPlayer && robotCameraController != null)
                 robotCameraController.RestoreFollowOrientation();
         }

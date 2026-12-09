@@ -212,20 +212,29 @@ public class S_Field_Of_View : MonoBehaviour
         visibleTargets.Clear();
     }
 
+    public Light WaitingLight { get; set; }
+    private bool flashlightSuppressed;
+
+    public void SetFlashlightSuppressed(bool suppressed)
+    {
+        flashlightSuppressed = suppressed;
+        SetFlashlightActive(isActive);
+    }
+
     private void SetFlashlightActive(bool active)
     {
         isActive = active;
 
         if (flashlightLight != null)
-            flashlightLight.enabled = isActive;
+            flashlightLight.enabled = isActive && !flashlightSuppressed;
 
-        if (!isActive)
+        if (!isActive || flashlightSuppressed)
             ClearDetectedEnemies();
     }
 
     public void TriggerFlashLight()
     {
-        if (useDedicatedFlashlightInput || Gamepad.current == null)
+        if (!isActiveAndEnabled || flashlightSuppressed || useDedicatedFlashlightInput || Gamepad.current == null)
             return;
 
         if (Gamepad.current.rightStickButton.wasPressedThisFrame)
