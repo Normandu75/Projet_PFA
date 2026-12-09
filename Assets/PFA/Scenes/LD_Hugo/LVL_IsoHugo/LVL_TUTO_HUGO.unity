@@ -532,6 +532,8 @@ MonoBehaviour:
   joinedWallMeshes:
   - {fileID: 1409810973}
   joinedWallDepth: 1.1
+  wallFilterOpacity: 0.24
+  silhouetteColor: {r: 0.82, g: 0.88, b: 0.92, a: 0.7}
 --- !u!1001 &21399852
 PrefabInstance:
   m_ObjectHideFlags: 0

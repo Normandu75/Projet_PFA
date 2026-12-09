@@ -11,74 +11,101 @@ public sealed class S_Isometric_Occlusion : MonoBehaviour
     [SerializeField] private MeshCollider[] joinedWallMeshes = System.Array.Empty<MeshCollider>();
     [SerializeField, Min(0.1f)] private float joinedWallDepth = 1.1f;
 
+    [SerializeField, Range(0f, 1f)] private float wallFilterOpacity = 0.24f;
+    [SerializeField] private Color silhouetteColor = new Color(0.82f, 0.88f, 0.92f, 0.70f);
+
+    private static readonly IComparer<RaycastHit> HitDistanceComparer =
+        Comparer<RaycastHit>.Create((first, second) => first.distance.CompareTo(second.distance));
+
     private readonly Dictionary<MeshCollider, WallMesh> walls = new Dictionary<MeshCollider, WallMesh>();
-    private readonly HashSet<MeshRenderer> hiddenObjects = new HashSet<MeshRenderer>();
+    private readonly HashSet<MeshRenderer> blockingObjects = new HashSet<MeshRenderer>();
+    private readonly List<WallPanel> blockingPanels = new List<WallPanel>();
     private readonly List<MeshRenderer> colliderRenderers = new List<MeshRenderer>();
     private readonly RaycastHit[] hits = new RaycastHit[32];
-    private Camera sceneCamera;
+    private SkinnedMeshRenderer[] playerMeshes;
     private int wallLayer;
+
+    internal IReadOnlyCollection<MeshRenderer> BlockingObjects => blockingObjects;
+    internal IReadOnlyList<WallPanel> BlockingPanels => blockingPanels;
+    internal IReadOnlyList<SkinnedMeshRenderer> PlayerMeshes => playerMeshes;
+    internal float WallFilterOpacity => wallFilterOpacity;
+    internal Color SilhouetteColor => silhouetteColor;
+
+    internal readonly struct WallPanel
+    {
+        public readonly Mesh Mesh;
+        public readonly Matrix4x4 LocalToWorld;
+
+        public WallPanel(Mesh mesh, Matrix4x4 localToWorld)
+        {
+            Mesh = mesh;
+            LocalToWorld = localToWorld;
+        }
+    }
 
     private void Awake()
     {
-        sceneCamera = GetComponent<Camera>();
         wallLayer = LayerMask.NameToLayer("Wall");
-    }
-
-    private void OnEnable()
-    {
-        RenderPipelineManager.beginCameraRendering += HideObstacles;
-        RenderPipelineManager.endCameraRendering += RestoreObstacles;
+        if (player != null)
+            playerMeshes = player.GetComponentsInChildren<SkinnedMeshRenderer>(true);
     }
 
     private void OnDisable()
     {
-        RenderPipelineManager.beginCameraRendering -= HideObstacles;
-        RenderPipelineManager.endCameraRendering -= RestoreObstacles;
-        RestoreObstacles(default, sceneCamera);
         foreach (WallMesh wall in walls.Values)
             wall.Dispose();
         walls.Clear();
+        blockingObjects.Clear();
+        blockingPanels.Clear();
     }
 
-    private void HideObstacles(ScriptableRenderContext context, Camera camera)
+    internal bool CollectOccluders(Camera camera)
     {
-        if (camera != sceneCamera || player == null ||
+        if (player == null || !player.gameObject.activeInHierarchy || playerMeshes == null || playerMeshes.Length == 0 ||
             (S_Camera_Controller.instance != null && S_Camera_Controller.instance.robotMode))
-            return;
+            return false;
 
+        blockingObjects.Clear();
+        blockingPanels.Clear();
         foreach (WallMesh wall in walls.Values)
             wall.BeginCamera();
 
         // Trois points du personnage, avec le cadrage définitif de Cinemachine.
-        CollectBlockers(player.position + Vector3.up * 0.65f);
-        CollectBlockers(player.position + Vector3.up * 0.15f);
-        CollectBlockers(player.position - Vector3.up * 0.4f);
+        CollectBlockers(camera, player.position + Vector3.up * 0.65f);
+        CollectBlockers(camera, player.position + Vector3.up * 0.15f);
+        CollectBlockers(camera, player.position - Vector3.up * 0.4f);
 
         foreach (WallMesh wall in walls.Values)
-            wall.ApplyCut(joinedWallDepth);
+        {
+            Mesh mask = wall.GetMaskMesh(joinedWallDepth);
+            if (mask != null)
+                blockingPanels.Add(new WallPanel(mask, wall.LocalToWorld));
+        }
+
+        return blockingPanels.Count > 0 || blockingObjects.Count > 0;
     }
 
-    private void CollectBlockers(Vector3 point)
+    private void CollectBlockers(Camera camera, Vector3 point)
     {
-        Vector3 viewport = sceneCamera.WorldToViewportPoint(point);
-        if (viewport.z <= sceneCamera.nearClipPlane)
+        Vector3 viewport = camera.WorldToViewportPoint(point);
+        if (viewport.z <= camera.nearClipPlane)
             return;
 
-        Ray ray = sceneCamera.ViewportPointToRay(viewport);
+        Ray ray = camera.ViewportPointToRay(viewport);
         float distance = Vector3.Dot(point - ray.origin, ray.direction) - 0.08f;
         if (distance <= 0f)
             return;
 
-        const float radius = 0.13f;
-        int layers = obstacleLayers.value & sceneCamera.cullingMask;
-        int count = Physics.SphereCastNonAlloc(ray, radius, hits, distance, layers, QueryTriggerInteraction.Ignore);
+        int layers = obstacleLayers.value & camera.cullingMask;
+        int count = Physics.RaycastNonAlloc(ray, hits, distance, layers, QueryTriggerInteraction.Ignore);
         RaycastHit[] results = hits;
         if (count == hits.Length)
         {
-            results = Physics.SphereCastAll(ray, radius, distance, layers, QueryTriggerInteraction.Ignore);
+            results = Physics.RaycastAll(ray, distance, layers, QueryTriggerInteraction.Ignore);
             count = results.Length;
         }
 
+        System.Array.Sort(results, 0, count, HitDistanceComparer);
         for (int i = 0; i < count; i++)
         {
             Collider collider = results[i].collider;
@@ -89,68 +116,54 @@ public sealed class S_Isometric_Occlusion : MonoBehaviour
             if (collider is MeshCollider mesh && ((!mesh.convex && obstacle.gameObject.layer == wallLayer) ||
                 System.Array.IndexOf(joinedWallMeshes, mesh) >= 0))
             {
-                if (mesh.Raycast(ray, out RaycastHit face, distance))
-                    CutWall(mesh, face);
+                if (SelectWall(mesh, results[i]))
+                    return;
                 continue;
             }
 
             obstacle.GetComponentsInChildren(false, colliderRenderers);
-            if (colliderRenderers.Count == 0)
-                HideObject(obstacle.GetComponentInParent<MeshRenderer>());
+            bool selected = colliderRenderers.Count == 0 && SelectObject(obstacle.GetComponentInParent<MeshRenderer>());
             foreach (MeshRenderer renderer in colliderRenderers)
-                HideObject(renderer);
+                selected |= SelectObject(renderer);
+
+            if (selected)
+                return;
         }
     }
 
-    private void CutWall(MeshCollider collider, RaycastHit face)
+    private bool SelectWall(MeshCollider collider, RaycastHit face)
     {
         if (!collider.TryGetComponent(out MeshFilter filter) ||
-            !collider.TryGetComponent(out MeshRenderer renderer) || !CanHide(renderer))
-            return;
+            !collider.TryGetComponent(out MeshRenderer renderer) || !CanMask(renderer))
+            return false;
 
         Mesh mesh = filter.sharedMesh;
         // L'index de la face physique doit désigner le même triangle que le maillage rendu.
         if (mesh == null || mesh != collider.sharedMesh || !mesh.isReadable)
-            return;
+            return false;
 
         Matrix4x4 localToWorld = filter.transform.localToWorldMatrix;
         if (!walls.TryGetValue(collider, out WallMesh wall) ||
             wall.Source != mesh || wall.LocalToWorld != localToWorld)
         {
             wall?.Dispose();
-            walls[collider] = wall = new WallMesh(filter, mesh, localToWorld);
+            walls[collider] = wall = new WallMesh(mesh, localToWorld);
         }
 
-        wall.HideSection(face);
+        return wall.SelectSection(face);
     }
 
-    private static bool CanHide(MeshRenderer renderer) =>
+    private static bool CanMask(MeshRenderer renderer) =>
         renderer != null && renderer.enabled && !renderer.forceRenderingOff &&
         renderer.shadowCastingMode != ShadowCastingMode.ShadowsOnly;
 
-    private void HideObject(MeshRenderer renderer)
+    private bool SelectObject(MeshRenderer renderer)
     {
-        if (!CanHide(renderer))
-            return;
+        if (!CanMask(renderer))
+            return false;
 
-        hiddenObjects.Add(renderer);
-        renderer.forceRenderingOff = true;
-    }
-
-    private void RestoreObstacles(ScriptableRenderContext context, Camera camera)
-    {
-        if (camera != sceneCamera)
-            return;
-
-        foreach (MeshRenderer renderer in hiddenObjects)
-        {
-            if (renderer != null)
-                renderer.forceRenderingOff = false;
-        }
-        hiddenObjects.Clear();
-
-        foreach (WallMesh wall in walls.Values)
-            wall.Restore();
+        blockingObjects.Add(renderer);
+        return true;
     }
 
     private sealed class WallMesh
@@ -160,34 +173,24 @@ public sealed class S_Isometric_Occlusion : MonoBehaviour
         public readonly Mesh Source;
         public readonly Matrix4x4 LocalToWorld;
 
-        private readonly MeshFilter filter;
         private readonly Vector3[] vertices;
         private readonly int[] triangles;
         private readonly int[] weldedVertices;
-        private readonly int[][] submeshIndices;
-        private readonly List<int> remaining = new List<int>();
+        private readonly List<int> selectedIndices = new List<int>();
         private readonly Dictionary<(int, int), List<int>> facesByEdge = new Dictionary<(int, int), List<int>>();
         private readonly Dictionary<int, WallSection> sectionsByTriangle = new Dictionary<int, WallSection>();
         private readonly HashSet<WallSection> requested = new HashSet<WallSection>();
         private readonly HashSet<WallSection> applied = new HashSet<WallSection>();
-        private Mesh cutMesh;
+        private Mesh maskMesh;
         private float appliedDepth;
 
-        public WallMesh(MeshFilter filter, Mesh mesh, Matrix4x4 localToWorld)
+        public WallMesh(Mesh mesh, Matrix4x4 localToWorld)
         {
-            this.filter = filter;
             Source = mesh;
             LocalToWorld = localToWorld;
             triangles = mesh.triangles;
             vertices = mesh.vertices;
             weldedVertices = new int[vertices.Length];
-            submeshIndices = new int[mesh.subMeshCount][];
-            for (int i = 0; i < submeshIndices.Length; i++)
-            {
-                if (mesh.GetTopology(i) == MeshTopology.Triangles)
-                    submeshIndices[i] = mesh.GetIndices(i);
-            }
-
             // Les coutures UV peuvent dupliquer les sommets d'une même arête.
             var canonical = new Dictionary<Vector3Int, int>();
             for (int i = 0; i < vertices.Length; i++)
@@ -219,18 +222,18 @@ public sealed class S_Isometric_Occlusion : MonoBehaviour
 
         public void BeginCamera() => requested.Clear();
 
-        public void HideSection(RaycastHit hit)
+        public bool SelectSection(RaycastHit hit)
         {
             int seed = hit.triangleIndex;
             if (seed < 0 || seed >= triangles.Length / 3)
-                return;
+                return false;
 
             Vector3 normal = hit.normal;
             Vector3 point = hit.point;
             if (Mathf.Abs(normal.y) > 0.7f)
             {
                 if (!TryFindWallFace(seed, point, out int side, out Vector3 sideNormal))
-                    return;
+                    return false;
 
                 seed = side;
                 normal = sideNormal;
@@ -240,12 +243,13 @@ public sealed class S_Isometric_Occlusion : MonoBehaviour
             if (!sectionsByTriangle.TryGetValue(seed, out WallSection section))
                 section = FindSection(seed, point, normal);
             requested.Add(section);
+            return true;
         }
 
         private bool TryFindWallFace(int seed, Vector3 hit, out int closestTriangle, out Vector3 closestNormal)
         {
             // Les rayons plongeants peuvent toucher le dessus d'un mur. Recherche son chant
-            // vertical voisin sans regrouper tout le dessus du maillage dans la découpe.
+            // vertical voisin sans regrouper tout le dessus du maillage dans le masque.
             closestTriangle = -1;
             closestNormal = Vector3.zero;
             float closestDistance = float.PositiveInfinity;
@@ -323,53 +327,50 @@ public sealed class S_Isometric_Occlusion : MonoBehaviour
             return a < b ? (a, b) : (b, a);
         }
 
-        public void ApplyCut(float wallDepth)
+        public Mesh GetMaskMesh(float wallDepth)
         {
-            if (requested.Count == 0 || filter == null || filter.sharedMesh != Source)
-                return;
+            if (requested.Count == 0)
+                return null;
 
-            if (cutMesh == null)
+            if (maskMesh == null)
             {
-                cutMesh = Instantiate(Source);
-                cutMesh.hideFlags = HideFlags.HideAndDontSave;
-                cutMesh.MarkDynamic();
+                // Ce maillage sert uniquement à dessiner le filtre dans une texture séparée.
+                maskMesh = new Mesh
+                {
+                    name = "Isometric wall mask",
+                    hideFlags = HideFlags.HideAndDontSave,
+                    indexFormat = Source.indexFormat,
+                    vertices = Source.vertices,
+                    bounds = Source.bounds
+                };
+                maskMesh.MarkDynamic();
             }
 
             if (wallDepth != appliedDepth || !applied.SetEquals(requested))
             {
-                int triangle = 0;
-                for (int submesh = 0; submesh < submeshIndices.Length; submesh++)
+                selectedIndices.Clear();
+                for (int i = 0; i < triangles.Length; i += 3)
                 {
-                    int[] indices = submeshIndices[submesh];
-                    if (indices == null)
+                    int a = triangles[i];
+                    int b = triangles[i + 1];
+                    int c = triangles[i + 2];
+                    if (!IsSelected(i / 3, vertices[a], vertices[b], vertices[c], wallDepth))
                         continue;
 
-                    remaining.Clear();
-                    for (int i = 0; i < indices.Length; i += 3, triangle++)
-                    {
-                        int a = indices[i];
-                        int b = indices[i + 1];
-                        int c = indices[i + 2];
-                        if (IsHidden(triangle, vertices[a], vertices[b], vertices[c], wallDepth))
-                            continue;
-
-                        remaining.Add(a);
-                        remaining.Add(b);
-                        remaining.Add(c);
-                    }
-
-                    cutMesh.SetTriangles(remaining, submesh, calculateBounds: false);
+                    selectedIndices.Add(a);
+                    selectedIndices.Add(b);
+                    selectedIndices.Add(c);
                 }
-
+                maskMesh.SetTriangles(selectedIndices, 0, calculateBounds: false);
                 applied.Clear();
                 applied.UnionWith(requested);
                 appliedDepth = wallDepth;
             }
 
-            filter.sharedMesh = cutMesh;
+            return maskMesh;
         }
 
-        private bool IsHidden(int triangle, Vector3 a, Vector3 b, Vector3 c, float wallDepth)
+        private bool IsSelected(int triangle, Vector3 a, Vector3 b, Vector3 c, float wallDepth)
         {
             if (sectionsByTriangle.TryGetValue(triangle, out WallSection front) && requested.Contains(front))
                 return true;
@@ -382,17 +383,10 @@ public sealed class S_Isometric_Occlusion : MonoBehaviour
             return false;
         }
 
-        public void Restore()
-        {
-            if (cutMesh != null && filter != null && filter.sharedMesh == cutMesh)
-                filter.sharedMesh = Source;
-        }
-
         public void Dispose()
         {
-            Restore();
-            if (cutMesh != null)
-                Destroy(cutMesh);
+            if (maskMesh != null)
+                Destroy(maskMesh);
         }
 
         private sealed class WallSection
