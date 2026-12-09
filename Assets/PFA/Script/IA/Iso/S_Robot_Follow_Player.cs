@@ -14,6 +14,25 @@ public class S_Robot_Follow_Player : MonoBehaviour
     [SerializeField, Tooltip("Décalage horizontal dans le repère de la caméra isométrique. Une valeur positive décale le robot vers la droite.")]
     private float cameraSideOffset;
 
+    [Header("Récupération du Robot Ally")]
+    [SerializeField] private bool requirePickup;
+    [SerializeField] private Vector3 pickupBoxSize = new Vector3(2.4f, 2f, 2.4f);
+    [SerializeField, Min(1f)] private float batteryDuration = 30f;
+    [SerializeField] private Color waitingLightColor = new Color(0.35f, 0.8f, 1f);
+    [SerializeField, Min(0f)] private float waitingLightIntensity = 3f;
+    [SerializeField, Min(0f)] private float waitingLightRange = 2.5f;
+
+    private bool waiting;
+    private bool pickupArmed;
+    private float energy;
+    private Light waitingLight;
+    private S_Field_Of_View fieldOfView;
+    private bool beamWasEnabled;
+
+    public bool RequiresPickup => requirePickup;
+    public bool IsWaiting => waiting;
+    public bool BatteryEmpty => requirePickup && energy <= 0f;
+
     private readonly List<Collider> companionColliders = new List<Collider>();
     private Rigidbody body;
     private S_Procedural_Robot_Movement robotMovement;
@@ -47,6 +66,7 @@ public class S_Robot_Follow_Player : MonoBehaviour
 
     private void Start()
     {
+        energy = batteryDuration;
         initialized = true;
         if (IsFollowing)
             AttachToPlayer();
@@ -64,8 +84,132 @@ public class S_Robot_Follow_Player : MonoBehaviour
             ReleaseToRobotMode(transform.position);
     }
 
+    public void DrainBattery(float deltaTime)
+    {
+        if (requirePickup)
+            energy = Mathf.Max(0f, energy - deltaTime);
+    }
+
+    public void StopForPickup()
+    {
+        if (body.isKinematic)
+            return;
+
+        controlledCollisionMode = body.collisionDetectionMode;
+        body.linearVelocity = Vector3.zero;
+        body.angularVelocity = Vector3.zero;
+        body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+        body.isKinematic = true;
+    }
+
+    public void WaitForPickup()
+    {
+        TeleportFromVent();
+        StopForPickup();
+        waiting = true;
+        pickupArmed = !PlayerInsidePickupBox();
+        fieldOfView = GetComponentInChildren<S_Field_Of_View>(true);
+        if (fieldOfView != null)
+        {
+            beamWasEnabled = fieldOfView.enabled;
+            fieldOfView.SetFlashlightSuppressed(true);
+            fieldOfView.enabled = false;
+        }
+
+        if (waitingLight == null)
+        {
+            var lightObject = new GameObject("Robot Waiting Light");
+            lightObject.transform.SetParent(transform, false);
+            waitingLight = lightObject.AddComponent<Light>();
+            waitingLight.type = LightType.Point;
+        }
+        UpdateWaitingLight();
+        waitingLight.enabled = true;
+        if (fieldOfView != null)
+            fieldOfView.WaitingLight = waitingLight;
+    }
+
+    private void UpdateWaitingLight()
+    {
+        waitingLight.transform.position = transform.position + Vector3.up * 0.25f;
+        waitingLight.color = waitingLightColor;
+        waitingLight.range = Mathf.Max(0.01f, waitingLightRange);
+        waitingLight.intensity = waitingLightIntensity;
+    }
+
+    private bool PlayerInsidePickupBox()
+    {
+        if (player == null)
+            return false;
+        foreach (Collider hit in Physics.OverlapBox(PickupBoxCenter, pickupBoxSize * 0.5f,
+            Quaternion.identity, 1 << player.gameObject.layer, QueryTriggerInteraction.Ignore))
+        {
+            if (hit.transform == player || hit.transform.IsChildOf(player))
+                return true;
+        }
+        return false;
+    }
+
+    private Vector3 PickupBoxCenter => transform.position + Vector3.up * 0.5f;
+
+    private void OnDrawGizmosSelected()
+    {
+        if (requirePickup)
+            Gizmos.DrawWireCube(PickupBoxCenter, pickupBoxSize);
+    }
+
+    private void TeleportFromVent()
+    {
+        foreach (BoxCollider volume in FindObjectsByType<BoxCollider>(FindObjectsSortMode.None))
+        {
+            string target = volume.name == "ventBox" ? "ventSpawn" : volume.name == "ventBox_2" ? "ventSpawn_2" : null;
+            if (target == null || !volume.enabled || volume.gameObject.scene != gameObject.scene ||
+                (volume.ClosestPoint(body.position) - body.position).sqrMagnitude > 0.000001f)
+                continue;
+
+            GameObject exit = GameObject.Find(target);
+            if (exit == null || exit.scene != gameObject.scene)
+                continue;
+            body.position = exit.transform.position;
+            body.rotation = exit.transform.rotation * FollowRotation;
+            break;
+        }
+    }
+
+    private void OnGUI()
+    {
+        if (!requirePickup)
+            return;
+        float fraction = Mathf.Clamp01(energy / Mathf.Max(1f, batteryDuration));
+        Rect frame = new Rect(16f, 16f, 190f, 46f);
+        GUI.Box(frame, waiting ? "Robot Ally · à récupérer" : "Énergie du Robot Ally");
+        Color saved = GUI.color;
+        GUI.color = new Color(0.3f, 0.75f, 1f);
+        GUI.DrawTexture(new Rect(23f, 43f, 176f * fraction, 10f), Texture2D.whiteTexture);
+        GUI.color = saved;
+    }
+
     private void LateUpdate()
     {
+        if (waiting)
+        {
+            UpdateWaitingLight();
+            if (!PlayerInsidePickupBox())
+                pickupArmed = true;
+            else if (pickupArmed)
+            {
+                waiting = false;
+                energy = batteryDuration;
+                waitingLight.enabled = false;
+                if (fieldOfView != null)
+                {
+                    fieldOfView.SetFlashlightSuppressed(false);
+                    fieldOfView.enabled = beamWasEnabled;
+                }
+                SetFollowing(true);
+            }
+        }
+
         if (!IsFollowing)
             return;
 
@@ -121,10 +265,9 @@ public class S_Robot_Follow_Player : MonoBehaviour
     private void AttachToPlayer()
     {
         controlledInterpolation = body.interpolation;
-        controlledCollisionMode = body.collisionDetectionMode;
-
         if (!body.isKinematic)
         {
+            controlledCollisionMode = body.collisionDetectionMode;
             body.linearVelocity = Vector3.zero;
             body.angularVelocity = Vector3.zero;
         }
