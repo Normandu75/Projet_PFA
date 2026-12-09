@@ -396,17 +396,20 @@ public class S_Camera_Controller : MonoBehaviour
 
     private void RequestCameraSwitch(bool useRobotCamera)
     {
+        Transform ventExit = !useRobotCamera && robotFollower != null && robotFollower.RequiresPickup
+            ? robotFollower.FindVentExit()
+            : null;
         if (image == null)
-            ApplyCameraMode(useRobotCamera);
+            ApplyCameraMode(useRobotCamera, ventExit);
         else
         {
             cameraSwitchInProgress = true;
             UpdateCharacterMovementAvailability();
-            cameraSwitchRoutine = StartCoroutine(SwitchCameraWithFade(useRobotCamera));
+            cameraSwitchRoutine = StartCoroutine(SwitchCameraWithFade(useRobotCamera, ventExit));
         }
     }
 
-    private IEnumerator SwitchCameraWithFade(bool useRobotCamera)
+    private IEnumerator SwitchCameraWithFade(bool useRobotCamera, Transform ventExit)
     {
         quickSlotWasActive = Quick != null && Quick.activeSelf;
         if (Quick != null)
@@ -416,7 +419,7 @@ public class S_Camera_Controller : MonoBehaviour
 
         if (CanSwitchCamera())
         {
-            ApplyCameraMode(useRobotCamera);
+            ApplyCameraMode(useRobotCamera, ventExit);
             // Laisse Cinemachine afficher la nouvelle caméra sous l'écran noir.
             yield return null;
             while (cameraBrain != null && cameraBrain.isActiveAndEnabled && cameraBrain.IsBlending)
@@ -472,7 +475,7 @@ public class S_Camera_Controller : MonoBehaviour
         image.color = screenColor;
     }
 
-    private void ApplyCameraMode(bool useRobotCamera)
+    private void ApplyCameraMode(bool useRobotCamera, Transform ventExit)
     {
         if (robotController != null)
         {
@@ -487,7 +490,7 @@ public class S_Camera_Controller : MonoBehaviour
                 robotCollider.isTrigger = !useRobotCamera;
         }
 
-        SetCameraMode(useRobotCamera);
+        SetCameraMode(useRobotCamera, ventExit);
     }
 
     public bool TryRechargeRobot(int percentage) =>
@@ -528,7 +531,7 @@ public class S_Camera_Controller : MonoBehaviour
         return false;
     }
 
-    private void SetCameraMode(bool useRobotCamera)
+    private void SetCameraMode(bool useRobotCamera, Transform ventExit = null)
     {
         bool returningToPlayer = robotMode && !useRobotCamera;
         robotMode = useRobotCamera;
@@ -536,7 +539,7 @@ public class S_Camera_Controller : MonoBehaviour
         if (robotFollower != null)
         {
             if (returningToPlayer && robotFollower.RequiresPickup)
-                robotFollower.WaitForPickup();
+                robotFollower.WaitForPickup(ventExit);
             else
                 robotFollower.SetFollowing(!robotMode);
             if (returningToPlayer && robotCameraController != null)

@@ -34,6 +34,12 @@ public class S_Robot_Follow_Player : MonoBehaviour
     private float displayRemaining;
     public bool IsRecharging { get; private set; }
 
+    [Header("Sorties des conduits")]
+    [SerializeField] private BoxCollider ventBox;
+    [SerializeField] private Transform ventSpawn;
+    [SerializeField] private BoxCollider ventBox2;
+    [SerializeField] private Transform ventSpawn2;
+
     private bool waiting;
     private bool pickupArmed;
     private float energy;
@@ -47,6 +53,7 @@ public class S_Robot_Follow_Player : MonoBehaviour
 
     private readonly List<Collider> companionColliders = new List<Collider>();
     private Rigidbody body;
+    private Collider[] robotColliders;
     private S_Procedural_Robot_Movement robotMovement;
     private Transform player;
     private Transform orbitCamera;
@@ -69,6 +76,7 @@ public class S_Robot_Follow_Player : MonoBehaviour
     private void Awake()
     {
         body = GetComponent<Rigidbody>();
+        robotColliders = GetComponentsInChildren<Collider>(true);
         robotMovement = GetComponent<S_Procedural_Robot_Movement>();
 
         // Les scènes existantes peuvent encore contenir l'agent de navigation.
@@ -114,10 +122,18 @@ public class S_Robot_Follow_Player : MonoBehaviour
         body.isKinematic = true;
     }
 
-    public void WaitForPickup()
+    public void WaitForPickup(Transform ventExit)
     {
-        TeleportFromVent();
         StopForPickup();
+        if (ventExit == null)
+            ventExit = FindVentExit();
+        if (ventExit != null)
+        {
+            Quaternion rotation = ventExit.rotation * FollowRotation;
+            body.position = ventExit.position;
+            body.rotation = rotation;
+            transform.SetPositionAndRotation(ventExit.position, rotation);
+        }
         waiting = true;
         pickupArmed = !PlayerInsidePickupBox();
         fieldOfView = GetComponentInChildren<S_Field_Of_View>(true);
@@ -170,22 +186,44 @@ public class S_Robot_Follow_Player : MonoBehaviour
             Gizmos.DrawWireCube(PickupBoxCenter, pickupBoxSize);
     }
 
-    private void TeleportFromVent()
+    public Transform FindVentExit()
     {
-        foreach (BoxCollider volume in FindObjectsByType<BoxCollider>(FindObjectsSortMode.None))
+        Transform exit = FindVentExit(ventBox, ventSpawn, "ventBox", "ventSpawn");
+        return exit != null ? exit : FindVentExit(ventBox2, ventSpawn2, "ventBox_2", "ventSpawn_2");
+    }
+
+    private Transform FindVentExit(BoxCollider volume, Transform exit, string boxName, string spawnName)
+    {
+        if (volume == null)
         {
-            string target = volume.name == "ventBox" ? "ventSpawn" : volume.name == "ventBox_2" ? "ventSpawn_2" : null;
-            if (target == null || !volume.enabled || volume.gameObject.scene != gameObject.scene ||
-                (volume.ClosestPoint(body.position) - body.position).sqrMagnitude > 0.000001f)
+            GameObject boxObject = GameObject.Find(boxName);
+            if (boxObject != null && boxObject.scene == gameObject.scene)
+                volume = boxObject.GetComponent<BoxCollider>();
+        }
+        if (volume == null || !volume.enabled || !volume.gameObject.activeInHierarchy)
+            return null;
+
+        Vector3 position = body.position;
+        bool overlaps = (volume.ClosestPoint(position) - position).sqrMagnitude <= 0.000001f;
+        foreach (Collider shape in robotColliders)
+        {
+            if (overlaps)
+                break;
+            if (shape == null || !shape.enabled || !shape.gameObject.activeInHierarchy ||
+                shape.attachedRigidbody != body || shape.isTrigger)
                 continue;
 
-            GameObject exit = GameObject.Find(target);
-            if (exit == null || exit.scene != gameObject.scene)
-                continue;
-            body.position = exit.transform.position;
-            body.rotation = exit.transform.rotation * FollowRotation;
-            break;
+            overlaps = Physics.ComputePenetration(
+                volume, volume.transform.position, volume.transform.rotation,
+                shape, shape.transform.position, shape.transform.rotation, out _, out _);
         }
+        if (!overlaps)
+            return null;
+
+        if (exit != null)
+            return exit;
+        GameObject spawnObject = GameObject.Find(spawnName);
+        return spawnObject != null && spawnObject.scene == gameObject.scene ? spawnObject.transform : null;
     }
 
     public bool TryRecharge(int percentage)

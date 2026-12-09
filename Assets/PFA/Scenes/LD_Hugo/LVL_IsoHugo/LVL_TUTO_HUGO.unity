@@ -6443,6 +6443,8 @@ MonoBehaviour:
   yawSmoothTime: 0.12
   cameraSideOffset: 0.75
   requirePickup: 1
+  ventBox: {fileID: 489410196}
+  ventSpawn: {fileID: 325804738}
   energyCanvas: {fileID: 2100430002}
   energyBar: {fileID: 2100430007}
 --- !u!114 &432591106
@@ -28869,7 +28871,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!224 &2100430004
 RectTransform:
   m_ObjectHideFlags: 0
