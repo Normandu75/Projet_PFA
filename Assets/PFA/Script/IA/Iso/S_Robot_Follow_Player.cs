@@ -11,6 +11,8 @@ public class S_Robot_Follow_Player : MonoBehaviour
         * Quaternion.Euler(-90f, 0f, 0f);
 
     [SerializeField, Min(0.01f)] private float yawSmoothTime = 0.12f;
+    [SerializeField, Tooltip("Décalage horizontal dans le repère de la caméra isométrique. Une valeur positive décale le robot vers la droite.")]
+    private float cameraSideOffset;
 
     private readonly List<Collider> companionColliders = new List<Collider>();
     private Rigidbody body;
@@ -95,7 +97,8 @@ public class S_Robot_Follow_Player : MonoBehaviour
     private Vector3 GetFollowPosition()
     {
         Vector3 forward = Vector3.ProjectOnPlane(orbitCamera.forward, Vector3.up).normalized;
-        return player.position + forward * followDistance + Vector3.up * followHeight;
+        Vector3 right = Vector3.Cross(Vector3.up, forward);
+        return player.position + forward * followDistance + right * cameraSideOffset + Vector3.up * followHeight;
     }
 
     public void SetFollowing(bool shouldFollow)
