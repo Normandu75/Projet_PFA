@@ -526,14 +526,16 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::S_Isometric_Occlusion
   player: {fileID: 1126117378}
+  fadeShader: {fileID: 4800000, guid: 6753a32f600543b6bf543e8bee3236f4, type: 3}
   obstacleLayers:
     serializedVersion: 2
     m_Bits: 7169
   joinedWallMeshes:
   - {fileID: 1409810973}
   joinedWallDepth: 1.1
-  wallFilterOpacity: 0.24
-  silhouetteColor: {r: 0.82, g: 0.88, b: 0.92, a: 0.7}
+  blockedOpacity: 0.18
+  fadeOutTime: 0.16
+  fadeInTime: 0.26
 --- !u!1001 &21399852
 PrefabInstance:
   m_ObjectHideFlags: 0

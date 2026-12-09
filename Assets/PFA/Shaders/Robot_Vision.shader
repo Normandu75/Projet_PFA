@@ -3,46 +3,6 @@ Shader "Hidden/ProjetPFA/RobotVision"
     SubShader
     {
         Tags { "RenderPipeline" = "UniversalPipeline" }
-        HLSLINCLUDE
-        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
-
-        struct MaskAttributes
-        {
-            float3 positionOS : POSITION;
-            UNITY_VERTEX_INPUT_INSTANCE_ID
-        };
-
-        struct MaskVaryings
-        {
-            float4 positionCS : SV_POSITION;
-            UNITY_VERTEX_OUTPUT_STEREO
-        };
-
-        MaskVaryings MaskVertex(MaskAttributes input)
-        {
-            MaskVaryings output;
-            UNITY_SETUP_INSTANCE_ID(input);
-            UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
-            output.positionCS = TransformObjectToHClip(input.positionOS);
-            return output;
-        }
-
-        // Positif quand le fragment se trouve devant la surface visible.
-        float DepthDifference(float4 positionCS)
-        {
-            float2 uv = positionCS.xy / GetScaledScreenParams().xy;
-            float sceneDepth = SampleSceneDepth(uv);
-            #if UNITY_REVERSED_Z
-                return positionCS.z - sceneDepth;
-            #else
-                return sceneDepth - positionCS.z;
-            #endif
-        }
-
-        #define MASK_DEPTH_TOLERANCE 0.000002
-
-        ENDHLSL
-
         Pass
         {
             Name "RobotVision"
@@ -59,6 +19,7 @@ Shader "Hidden/ProjetPFA/RobotVision"
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
 
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
 
@@ -171,96 +132,40 @@ Shader "Hidden/ProjetPFA/RobotVision"
             #pragma target 3.5
             #pragma vertex MaskVertex
             #pragma fragment MaskFragment
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
 
-            half MaskFragment(MaskVaryings input) : SV_Target
+            struct Attributes
             {
-                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
-                clip(DepthDifference(input.positionCS) + MASK_DEPTH_TOLERANCE);
-                return 1.0h;
-            }
-            ENDHLSL
-        }
+                float3 positionOS : POSITION;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
 
-        Pass
-        {
-            Name "OccludingWallMask"
-            ZWrite Off
-            ZTest Always
-            Cull Off
-            ColorMask R
-
-            HLSLPROGRAM
-            #pragma target 3.5
-            #pragma vertex MaskVertex
-            #pragma fragment WallMaskFragment
-
-            half4 WallMaskFragment(MaskVaryings input) : SV_Target
+            struct Varyings
             {
-                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
-                // Le filtre couvre la surface visible du pan, qui reste opaque.
-                clip(MASK_DEPTH_TOLERANCE - abs(DepthDifference(input.positionCS)));
-                return half4(1, 0, 0, 0);
-            }
-            ENDHLSL
-        }
+                float4 positionCS : SV_POSITION;
+                UNITY_VERTEX_OUTPUT_STEREO
+            };
 
-        Pass
-        {
-            Name "OccludedCharacterMask"
-            ZWrite Off
-            ZTest Always
-            Cull Off
-            Blend One One
-            BlendOp Max
-            ColorMask GB
-
-            HLSLPROGRAM
-            #pragma target 3.5
-            #pragma vertex MaskVertex
-            #pragma fragment CharacterMaskFragment
-
-            half4 CharacterMaskFragment(MaskVaryings input) : SV_Target
+            Varyings MaskVertex(Attributes input)
             {
-                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
-                half visible = step(-MASK_DEPTH_TOLERANCE, DepthDifference(input.positionCS));
-                // Écarte du filtre les pixels où une autre partie du personnage est déjà visible.
-                return half4(0, 1.0h - visible, visible, 0);
+                Varyings output;
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
+                output.positionCS = TransformObjectToHClip(input.positionOS);
+                return output;
             }
-            ENDHLSL
-        }
 
-        Pass
-        {
-            Name "IsometricOcclusionFilter"
-            ZWrite Off
-            ZTest Always
-            Cull Off
-            Blend SrcAlpha OneMinusSrcAlpha
-            ColorMask RGB
-
-            HLSLPROGRAM
-            #pragma target 3.5
-            #pragma vertex Vert
-            #pragma fragment OcclusionFilterFragment
-            #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
-
-            TEXTURE2D_X(_OcclusionMask);
-            half _WallFilterOpacity;
-            half4 _OccludedCharacterColor;
-
-            half4 OcclusionFilterFragment(Varyings input) : SV_Target
+            half MaskFragment(Varyings input) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 float2 uv = input.positionCS.xy / GetScaledScreenParams().xy;
-                half3 mask = SAMPLE_TEXTURE2D_X(_OcclusionMask, sampler_PointClamp, UnityStereoTransformScreenSpaceTex(uv)).rgb;
-                clip(mask.r - 0.5h);
-
-                // Réutilise la trame à l'écran du filtre d'occlusion.
-                float grain = frac(52.9829189 * frac(dot(floor(input.positionCS.xy), float2(0.06711056, 0.00583715))));
-                half pattern = lerp(0.65h, 1.0h, step(0.5, grain));
-                half silhouette = mask.g * (1.0h - mask.b);
-                half opacity = lerp(_WallFilterOpacity, _OccludedCharacterColor.a, silhouette) * pattern;
-                return half4(_OccludedCharacterColor.rgb * silhouette, opacity);
+                float depth = SampleSceneDepth(uv);
+                #if UNITY_REVERSED_Z
+                    clip(input.positionCS.z - depth + 0.000002);
+                #else
+                    clip(depth - input.positionCS.z + 0.000002);
+                #endif
+                return 1.0h;
             }
             ENDHLSL
         }

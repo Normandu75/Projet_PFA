@@ -41,11 +41,6 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
     private sealed class VisibilityPass : ScriptableRenderPass
     {
         private const int MaxDoorLights = 8; // Doit correspondre à MAX_DOOR_LIGHTS dans Robot_Vision.shader.
-        private const int VisibilityShaderPass = 0;
-        private const int ExemptionShaderPass = 1;
-        private const int WallMaskShaderPass = 2;
-        private const int CharacterMaskShaderPass = 3;
-        private const int OcclusionFilterShaderPass = 4;
 
         private static readonly int RobotOriginRange = Shader.PropertyToID("_RobotOriginRange");
         private static readonly int RobotDirectionCone = Shader.PropertyToID("_RobotDirectionCone");
@@ -56,9 +51,6 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
         private static readonly int ShadowVisibility = Shader.PropertyToID("_ShadowVisibility");
         private static readonly int LightShadowIndices = Shader.PropertyToID("_LightShadowIndices");
         private static readonly int ExemptionMask = Shader.PropertyToID("_ExemptionMask");
-        private static readonly int OcclusionMask = Shader.PropertyToID("_OcclusionMask");
-        private static readonly int WallFilterOpacity = Shader.PropertyToID("_WallFilterOpacity");
-        private static readonly int OccludedCharacterColor = Shader.PropertyToID("_OccludedCharacterColor");
 
         private readonly Material material;
         private readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
@@ -76,24 +68,12 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
             public int doorLightCount;
             public float shadowVisibility;
             public TextureHandle exemptionMask;
-            public TextureHandle occlusionMask;
-            public float wallFilterOpacity;
-            public Color occludedCharacterColor;
         }
 
         private sealed class ExemptionPassData
         {
             public Material material;
             public IReadOnlyCollection<Renderer> renderers;
-            public int cullingMask;
-        }
-
-        private sealed class OcclusionPassData
-        {
-            public Material material;
-            public IReadOnlyCollection<MeshRenderer> walls;
-            public IReadOnlyList<S_Isometric_Occlusion.WallPanel> wallPanels;
-            public IReadOnlyList<SkinnedMeshRenderer> character;
             public int cullingMask;
         }
 
@@ -121,11 +101,6 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
             bool hasHalo = EmitsLight(halo);
             TextureHandle exemptionMask = RenderExemptionMask(renderGraph, cameraData.cameraTargetDescriptor,
                 resources.cameraDepthTexture, vision.VisibleRenderers, cameraData.camera.cullingMask);
-            bool hasOcclusion = cameraData.camera.TryGetComponent(out S_Isometric_Occlusion occlusion) &&
-                occlusion.isActiveAndEnabled && occlusion.CollectOccluders(cameraData.camera);
-            TextureHandle occlusionMask = hasOcclusion
-                ? RenderOcclusionMask(renderGraph, cameraData, resources.cameraDepthTexture, occlusion)
-                : default;
 
             using var builder = renderGraph.AddRasterRenderPass<PassData>("Robot vision", out var data, profilingSampler);
             data.material = material;
@@ -164,13 +139,6 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
             data.exemptionMask = exemptionMask;
             builder.UseTexture(exemptionMask, AccessFlags.Read);
             builder.UseTexture(resources.cameraDepthTexture, AccessFlags.Read);
-            data.occlusionMask = occlusionMask;
-            if (hasOcclusion)
-            {
-                data.wallFilterOpacity = occlusion.WallFilterOpacity;
-                data.occludedCharacterColor = occlusion.SilhouetteColor;
-                builder.UseTexture(occlusionMask, AccessFlags.Read);
-            }
 
             if (resources.additionalShadowsTexture.IsValid())
             {
@@ -195,17 +163,7 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
                     block.SetVectorArray(DoorLightOrigins, data.doorLightOrigins);
                 block.SetFloat(ShadowVisibility, data.shadowVisibility);
                 block.SetTexture(ExemptionMask, (Texture)data.exemptionMask);
-                context.cmd.DrawProcedural(Matrix4x4.identity, data.material, VisibilityShaderPass,
-                    MeshTopology.Triangles, 3, 1, block);
-
-                if (data.occlusionMask.IsValid())
-                {
-                    block.SetTexture(OcclusionMask, (Texture)data.occlusionMask);
-                    block.SetFloat(WallFilterOpacity, data.wallFilterOpacity);
-                    block.SetColor(OccludedCharacterColor, data.occludedCharacterColor);
-                    context.cmd.DrawProcedural(Matrix4x4.identity, data.material, OcclusionFilterShaderPass,
-                        MeshTopology.Triangles, 3, 1, block);
-                }
+                context.cmd.DrawProcedural(Matrix4x4.identity, data.material, 0, MeshTopology.Triangles, 3, 1, block);
             });
         }
 
@@ -230,56 +188,24 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
             builder.SetRenderFunc(static (ExemptionPassData data, RasterGraphContext context) =>
             {
                 foreach (Renderer renderer in data.renderers)
-                    DrawMaskRenderer(context.cmd, renderer, data.material, ExemptionShaderPass, data.cullingMask);
+                {
+                    if (renderer == null || !renderer.enabled || renderer.forceRenderingOff ||
+                        !renderer.gameObject.activeInHierarchy || renderer.shadowCastingMode == ShadowCastingMode.ShadowsOnly ||
+                        (data.cullingMask & (1 << renderer.gameObject.layer)) == 0)
+                    {
+                        continue;
+                    }
+
+                    Mesh mesh = renderer is SkinnedMeshRenderer skinned
+                        ? skinned.sharedMesh : renderer.GetComponent<MeshFilter>()?.sharedMesh;
+                    if (mesh == null)
+                        continue;
+
+                    for (int submesh = 0; submesh < mesh.subMeshCount; submesh++)
+                        context.cmd.DrawRenderer(renderer, data.material, submesh, 1);
+                }
             });
             return mask;
-        }
-
-        private TextureHandle RenderOcclusionMask(RenderGraph graph, UniversalCameraData cameraData,
-            TextureHandle depth, S_Isometric_Occlusion occlusion)
-        {
-            RenderTextureDescriptor descriptor = cameraData.cameraTargetDescriptor;
-            descriptor.graphicsFormat = GraphicsFormat.R8G8B8A8_UNorm;
-            descriptor.depthStencilFormat = GraphicsFormat.None;
-            descriptor.msaaSamples = 1;
-            TextureHandle mask = UniversalRenderer.CreateRenderGraphTexture(graph, descriptor, "Vision - mur et personnage", true);
-            using var builder = graph.AddRasterRenderPass<OcclusionPassData>("Vision - mur et personnage", out var data);
-            data.material = material;
-            data.walls = occlusion.BlockingObjects;
-            data.wallPanels = occlusion.BlockingPanels;
-            data.character = occlusion.PlayerMeshes;
-            data.cullingMask = cameraData.camera.cullingMask;
-            builder.UseTexture(depth, AccessFlags.Read);
-            builder.SetRenderAttachment(mask, 0, AccessFlags.Write);
-            builder.SetRenderFunc(static (OcclusionPassData data, RasterGraphContext context) =>
-            {
-                foreach (MeshRenderer wall in data.walls)
-                    DrawMaskRenderer(context.cmd, wall, data.material, WallMaskShaderPass, data.cullingMask);
-
-                foreach (S_Isometric_Occlusion.WallPanel panel in data.wallPanels)
-                    context.cmd.DrawMesh(panel.Mesh, panel.LocalToWorld, data.material, 0, WallMaskShaderPass);
-
-                foreach (SkinnedMeshRenderer renderer in data.character)
-                    DrawMaskRenderer(context.cmd, renderer, data.material, CharacterMaskShaderPass, data.cullingMask);
-            });
-            return mask;
-        }
-
-        private static void DrawMaskRenderer(RasterCommandBuffer cmd, Renderer renderer, Material material,
-            int shaderPass, int cullingMask)
-        {
-            if (renderer == null || !renderer.enabled || renderer.forceRenderingOff ||
-                !renderer.gameObject.activeInHierarchy || renderer.shadowCastingMode == ShadowCastingMode.ShadowsOnly ||
-                (cullingMask & (1 << renderer.gameObject.layer)) == 0)
-                return;
-
-            Mesh mesh = renderer is SkinnedMeshRenderer skinned
-                ? skinned.sharedMesh : renderer.GetComponent<MeshFilter>()?.sharedMesh;
-            if (mesh == null)
-                return;
-
-            for (int submesh = 0; submesh < mesh.subMeshCount; submesh++)
-                cmd.DrawRenderer(renderer, material, submesh, shaderPass);
         }
 
         private static bool EmitsLight(Light light) =>
