@@ -29,7 +29,7 @@ public class S_Field_Of_View : MonoBehaviour
     public float ViewAngle => viewOrigin != null && viewAngle > 0f ? Mathf.Clamp(viewAngle, 1f, 179f) : viewAngle;
     public float BeamAngle => viewOrigin != null && flashlightAngle > 0f
         ? Mathf.Clamp(flashlightAngle, 1f, 179f) : ViewAngle;
-    public bool IsEmitting => isActiveAndEnabled && isActive && viewRadius > 0f && BeamAngle > 0f &&
+    public bool IsEmitting => isActiveAndEnabled && isActive && !flashlightSuppressed && viewRadius > 0f && BeamAngle > 0f &&
         (flashlightLight == null || flashlightLight.isActiveAndEnabled);
 
     public Vector3 ViewDirection =>
@@ -94,7 +94,7 @@ public class S_Field_Of_View : MonoBehaviour
 
     private void Update()
     {
-        if (!useDedicatedFlashlightInput)
+        if (!useDedicatedFlashlightInput || flashlightSuppressed)
             return;
 
         if ((Keyboard.current != null && Keyboard.current.lKey.wasPressedThisFrame) ||
@@ -114,7 +114,7 @@ public class S_Field_Of_View : MonoBehaviour
 
         float range = Mathf.Max(0.01f, viewRadius);
         float angle = BeamAngle;
-        bool emitting = isActive && viewRadius > 0f && angle > 0f;
+        bool emitting = isActive && !flashlightSuppressed && viewRadius > 0f && angle > 0f;
         if (flashlightLight.enabled != emitting)
             flashlightLight.enabled = emitting;
         if (!emitting)

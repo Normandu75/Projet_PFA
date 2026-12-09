@@ -19,6 +19,7 @@ public class S_Robot_Follow_Player : MonoBehaviour
     [SerializeField] private bool requirePickup;
     [SerializeField] private Vector3 pickupBoxSize = new Vector3(2.4f, 2f, 2.4f);
     [SerializeField, Min(1f)] private float batteryDuration = 30f;
+    [SerializeField] private bool coloredHaloOnly;
     [SerializeField] private Color waitingLightColor = new Color(0.35f, 0.8f, 1f);
     [SerializeField, Min(0f)] private float waitingLightIntensity = 3f;
     [SerializeField, Min(0f)] private float waitingLightRange = 2.5f;
@@ -87,6 +88,14 @@ public class S_Robot_Follow_Player : MonoBehaviour
     {
         energy = batteryDuration;
         initialized = true;
+        if (coloredHaloOnly)
+        {
+            fieldOfView = GetComponentInChildren<S_Field_Of_View>(true);
+            if (fieldOfView != null)
+                fieldOfView.SetFlashlightSuppressed(true);
+            EnableRobotHalo();
+        }
+
         UpdateEnergyBar();
         if (IsFollowing)
             AttachToPlayer();
@@ -106,7 +115,7 @@ public class S_Robot_Follow_Player : MonoBehaviour
 
     public void DrainBattery(float deltaTime)
     {
-        if (requirePickup)
+        if (requirePickup && !IsRecharging)
             energy = Mathf.Max(0f, energy - deltaTime);
     }
 
@@ -136,14 +145,20 @@ public class S_Robot_Follow_Player : MonoBehaviour
         }
         waiting = true;
         pickupArmed = !PlayerInsidePickupBox();
-        fieldOfView = GetComponentInChildren<S_Field_Of_View>(true);
-        if (fieldOfView != null)
+        if (!coloredHaloOnly)
+            fieldOfView = GetComponentInChildren<S_Field_Of_View>(true);
+        if (fieldOfView != null && !coloredHaloOnly)
         {
             beamWasEnabled = fieldOfView.enabled;
             fieldOfView.SetFlashlightSuppressed(true);
             fieldOfView.enabled = false;
         }
 
+        EnableRobotHalo();
+    }
+
+    private void EnableRobotHalo()
+    {
         if (waitingLight == null)
         {
             var lightObject = new GameObject("Robot Waiting Light");
@@ -155,6 +170,28 @@ public class S_Robot_Follow_Player : MonoBehaviour
         waitingLight.enabled = true;
         if (fieldOfView != null)
             fieldOfView.WaitingLight = waitingLight;
+    }
+
+    public void ResumeRobotControl()
+    {
+        EndWait();
+        robotMovement?.ResetSurfaceTracking();
+        ReleaseToRobotMode(body.position);
+    }
+
+    private void EndWait()
+    {
+        waiting = false;
+        if (coloredHaloOnly)
+            return;
+
+        if (waitingLight != null)
+            waitingLight.enabled = false;
+        if (fieldOfView != null)
+        {
+            fieldOfView.SetFlashlightSuppressed(false);
+            fieldOfView.enabled = beamWasEnabled;
+        }
     }
 
     private void UpdateWaitingLight()
@@ -274,20 +311,16 @@ public class S_Robot_Follow_Player : MonoBehaviour
     private void LateUpdate()
     {
         UpdateRecharge();
+        if (waitingLight != null && waitingLight.enabled)
+            UpdateWaitingLight();
+
         if (waiting)
         {
-            UpdateWaitingLight();
             if (!PlayerInsidePickupBox())
                 pickupArmed = true;
             else if (pickupArmed && !BatteryEmpty && !IsRecharging)
             {
-                waiting = false;
-                waitingLight.enabled = false;
-                if (fieldOfView != null)
-                {
-                    fieldOfView.SetFlashlightSuppressed(false);
-                    fieldOfView.enabled = beamWasEnabled;
-                }
+                EndWait();
                 SetFollowing(true);
             }
         }
