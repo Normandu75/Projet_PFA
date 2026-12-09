@@ -12,13 +12,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 88ea8bb8e71693341acd297d10e94beb, type: 3}
   m_Name: Battery
   m_EditorClassIdentifier: Assembly-CSharp::InventoryItem
-  itemName: Batterie
+  itemName: Battery
   itemType: 3
-  icon: {fileID: 21300000, guid: 27995633d3674fc4394f515f50f74a85, type: 3}
-  maxStack: 5
+  icon: {fileID: 21300000, guid: 30c6dd95f1048d849bebc9d090939440, type: 3}
+  maxStack: 4
   healAmount: 0
   energyAmount: 100
   inventoryName: Batterie
-  inventoryDescription: 'Recharge le Robot Ally à proximité.'
-  inventoryAction: Consomable
+  inventoryDescription: Recharge l'énergie du robot allié.
+  inventoryAction: V pour ramasser
   grenadePrefab: {fileID: 0}

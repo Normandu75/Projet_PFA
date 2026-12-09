@@ -7,6 +7,9 @@ public class QuickItemController : MonoBehaviour
     [Header("Health")]
     [SerializeField] private S_HealthBar healthBar;
 
+    [Header("Battery")]
+    [SerializeField, Min(0f)] private float batteryUseRange = 3f;
+
     [Header("Clone")]
     [SerializeField] private PlayerDecoyAbility playerDecoyAbility;
 
@@ -62,19 +65,50 @@ public class QuickItemController : MonoBehaviour
                     inventory.UseQuickItem(healthBar);
                 break;
 
-            case InventoryItemType.Battery:
-                if (inventory.GetQuickItemAmount() > 0 &&
-                    S_Camera_Controller.instance != null &&
-                    S_Camera_Controller.instance.TryRechargeRobot(quickItem.energyAmount))
-                {
-                    inventory.RemoveQuickItem();
-                }
-                break;
-
             case InventoryItemType.Clone:
                 UseClone(inventory);
                 break;
+
+            case InventoryItemType.Battery:
+                UseBattery(inventory, quickItem);
+                break;
         }
+    }
+
+    private void UseBattery(InventoryManager inventory, InventoryItem item)
+    {
+        if (inventory.GetQuickItemAmount() <= 0 || item.energyAmount <= 0)
+            return;
+
+        S_Camera_Controller cameraController = S_Camera_Controller.instance;
+        if (cameraController != null && cameraController.UsesRobotPickup)
+        {
+            if (cameraController.TryRechargeRobot(item.energyAmount))
+                inventory.RemoveQuickItem();
+            return;
+        }
+
+        float useRangeSqr = batteryUseRange * batteryUseRange;
+        S_Energy_Ally[] allies =
+            FindObjectsByType<S_Energy_Ally>(FindObjectsSortMode.None);
+
+        S_Energy_Ally nearestAlly = null;
+        float nearestDistanceSqr = useRangeSqr;
+
+        foreach (S_Energy_Ally ally in allies)
+        {
+            float distanceSqr =
+                (ally.transform.position - transform.position).sqrMagnitude;
+
+            if (distanceSqr <= nearestDistanceSqr)
+            {
+                nearestAlly = ally;
+                nearestDistanceSqr = distanceSqr;
+            }
+        }
+
+        if (nearestAlly != null && nearestAlly.TryRestoreEnergy(item.energyAmount))
+            inventory.RemoveQuickItem();
     }
 
     private void UseClone(InventoryManager inventory)

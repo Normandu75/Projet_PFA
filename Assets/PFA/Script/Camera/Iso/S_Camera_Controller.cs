@@ -493,6 +493,8 @@ public class S_Camera_Controller : MonoBehaviour
         SetCameraMode(useRobotCamera, ventExit);
     }
 
+    public bool UsesRobotPickup => robotFollower != null && robotFollower.RequiresPickup;
+
     public bool TryRechargeRobot(int percentage) =>
         !robotMode && !cameraSwitchInProgress && robotFollower != null &&
         robotFollower.TryRecharge(percentage);
