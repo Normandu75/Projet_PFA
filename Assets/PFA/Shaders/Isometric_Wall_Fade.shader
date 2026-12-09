@@ -26,6 +26,7 @@ Shader "ProjetPFA/Isometric Wall Fade"
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
             float4 _OcclusionPlanes[MAX_WALL_PLANES];
+            float4 _OcclusionWallLimits[MAX_WALL_PLANES];
             float _OcclusionPlaneOpacities[MAX_WALL_PLANES];
             float _OcclusionWallDepth;
             float _OcclusionPlaneCount;
@@ -68,12 +69,22 @@ Shader "ProjetPFA/Isometric Wall Fade"
         void ApplyWallFade(Varyings input)
         {
             float alpha = _OcclusionOpacity;
-            // Un maillage commun peut contenir plusieurs murs. Seules les faces à l'épaisseur des murs touchés sont fondues.
+            float3 surfaceNormal = NormalizeNormalPerPixel(input.normalWS);
+            // Les limites suivent le pan sélectionné à l'intérieur du maillage.
             [loop] for (int i = 0; i < (int)_OcclusionPlaneCount; i++)
             {
                 float depthIntoWall = -dot(_OcclusionPlanes[i], float4(input.positionWS, 1.0));
                 float coverage = smoothstep(-0.15, -0.02, depthIntoWall)
                     * (1.0 - smoothstep(_OcclusionWallDepth, _OcclusionWallDepth + 0.14, depthIntoWall));
+                float3 normal = _OcclusionPlanes[i].xyz;
+                float3 reference = abs(normal.y) > 0.99 ? float3(0, 0, 1) : float3(0, 1, 0);
+                float3 horizontal = normalize(cross(reference, normal));
+                float3 vertical = cross(normal, horizontal);
+                float2 uv = float2(dot(horizontal, input.positionWS), dot(vertical, input.positionWS));
+                float4 limits = _OcclusionWallLimits[i];
+                float2 margin = min(uv - limits.xy, limits.zw - uv);
+                coverage *= smoothstep(-0.02, 0.0, min(margin.x, margin.y));
+                coverage *= smoothstep(0.65, 0.95, abs(dot(surfaceNormal, normal)));
                 alpha = min(alpha, lerp(1.0, _OcclusionPlaneOpacities[i], coverage));
             }
 
