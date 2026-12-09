@@ -490,10 +490,14 @@ public class S_Camera_Controller : MonoBehaviour
         SetCameraMode(useRobotCamera);
     }
 
+    public bool TryRechargeRobot(int percentage) =>
+        !robotMode && !cameraSwitchInProgress && robotFollower != null &&
+        robotFollower.TryRecharge(percentage);
+
     private bool CanSwitchCamera()
     {
         if (robotFollower != null && robotFollower.RequiresPickup)
-            return robotMode || !robotFollower.IsWaiting && !robotFollower.BatteryEmpty;
+            return robotMode || !robotFollower.IsWaiting && !robotFollower.BatteryEmpty && !robotFollower.IsRecharging;
 
         if (robotMovement == null || player == null)
             return true;

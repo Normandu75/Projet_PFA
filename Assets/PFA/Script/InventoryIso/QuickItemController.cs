@@ -62,6 +62,15 @@ public class QuickItemController : MonoBehaviour
                     inventory.UseQuickItem(healthBar);
                 break;
 
+            case InventoryItemType.Battery:
+                if (inventory.GetQuickItemAmount() > 0 &&
+                    S_Camera_Controller.instance != null &&
+                    S_Camera_Controller.instance.TryRechargeRobot(quickItem.energyAmount))
+                {
+                    inventory.RemoveQuickItem();
+                }
+                break;
+
             case InventoryItemType.Clone:
                 UseClone(inventory);
                 break;

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.UI;
 
 [RequireComponent(typeof(Rigidbody))]
 [DisallowMultipleComponent, DefaultExecutionOrder(100)]
@@ -21,6 +22,17 @@ public class S_Robot_Follow_Player : MonoBehaviour
     [SerializeField] private Color waitingLightColor = new Color(0.35f, 0.8f, 1f);
     [SerializeField, Min(0f)] private float waitingLightIntensity = 3f;
     [SerializeField, Min(0f)] private float waitingLightRange = 2.5f;
+
+    [Header("Recharge")]
+    [SerializeField] private Canvas energyCanvas;
+    [SerializeField] private Scrollbar energyBar;
+    private const float RechargeDuration = 1f;
+    private const float RechargeDisplayTime = 0.6f;
+    private float chargeStart;
+    private float chargeTarget;
+    private float elapsedRecharge;
+    private float displayRemaining;
+    public bool IsRecharging { get; private set; }
 
     private bool waiting;
     private bool pickupArmed;
@@ -176,30 +188,63 @@ public class S_Robot_Follow_Player : MonoBehaviour
         }
     }
 
-    private void OnGUI()
+    public bool TryRecharge(int percentage)
     {
-        if (!requirePickup)
+        if (!requirePickup || !isActiveAndEnabled || IsRecharging ||
+            energy >= batteryDuration || percentage <= 0 || !PlayerInsidePickupBox())
+            return false;
+
+        chargeStart = energy;
+        chargeTarget = Mathf.Min(batteryDuration, energy + batteryDuration * (percentage / 100f));
+        elapsedRecharge = 0f;
+        IsRecharging = true;
+        pickupArmed = true;
+        UpdateEnergyBar();
+        return true;
+    }
+
+    private void UpdateRecharge()
+    {
+        if (IsRecharging)
+        {
+            elapsedRecharge += Time.unscaledDeltaTime;
+            energy = Mathf.Lerp(chargeStart, chargeTarget, elapsedRecharge / RechargeDuration);
+            if (elapsedRecharge >= RechargeDuration)
+            {
+                IsRecharging = false;
+                displayRemaining = RechargeDisplayTime;
+            }
+        }
+        else
+            displayRemaining = Mathf.Max(0f, displayRemaining - Time.unscaledDeltaTime);
+    }
+
+    private void UpdateEnergyBar()
+    {
+        if (energyCanvas == null || energyBar == null)
             return;
-        float fraction = Mathf.Clamp01(energy / Mathf.Max(1f, batteryDuration));
-        Rect frame = new Rect(16f, 16f, 190f, 46f);
-        GUI.Box(frame, waiting ? "Robot Ally · à récupérer" : "Énergie du Robot Ally");
-        Color saved = GUI.color;
-        GUI.color = new Color(0.3f, 0.75f, 1f);
-        GUI.DrawTexture(new Rect(23f, 43f, 176f * fraction, 10f), Texture2D.whiteTexture);
-        GUI.color = saved;
+
+        if (IsRecharging || displayRemaining > 0f)
+        {
+            energyCanvas.transform.position = transform.position + Vector3.up * 0.95f;
+            energyBar.size = Mathf.Clamp01(energy / batteryDuration);
+            energyCanvas.enabled = true;
+        }
+        else if (energyCanvas.enabled)
+            energyCanvas.enabled = false;
     }
 
     private void LateUpdate()
     {
+        UpdateRecharge();
         if (waiting)
         {
             UpdateWaitingLight();
             if (!PlayerInsidePickupBox())
                 pickupArmed = true;
-            else if (pickupArmed)
+            else if (pickupArmed && !BatteryEmpty && !IsRecharging)
             {
                 waiting = false;
-                energy = batteryDuration;
                 waitingLight.enabled = false;
                 if (fieldOfView != null)
                 {
@@ -211,7 +256,10 @@ public class S_Robot_Follow_Player : MonoBehaviour
         }
 
         if (!IsFollowing)
+        {
+            UpdateEnergyBar();
             return;
+        }
 
         Vector3 position = GetFollowPosition();
         float dt = Time.deltaTime;
@@ -222,6 +270,7 @@ public class S_Robot_Follow_Player : MonoBehaviour
             currentYaw = Mathf.SmoothDampAngle(currentYaw, followYaw, ref yawVelocity, yawSmoothTime);
 
         transform.SetPositionAndRotation(position, GetFollowRotation());
+        UpdateEnergyBar();
     }
 
     public void Configure(Transform playerTransform, Transform anchor, Transform isometricCamera)
