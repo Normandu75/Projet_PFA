@@ -132,7 +132,6 @@ GameObject:
   m_Component:
   - component: {fileID: 8846226970767883309}
   - component: {fileID: 3475035017471911621}
-  - component: {fileID: 868835053642073432}
   m_Layer: 0
   m_Name: GrenadeParent
   m_TagString: Untagged
@@ -177,25 +176,6 @@ SphereCollider:
   serializedVersion: 3
   m_Radius: 3
   m_Center: {x: 0, y: 0, z: 0}
---- !u!114 &868835053642073432
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1065007385507978923}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 60142189430ac8c4c9b43451495ef916, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Grenade
-  destroyDelay: 20
-  explosionDelay: 1.95
-  distractionRadius: 8
-  enemyLayers:
-    serializedVersion: 2
-    m_Bits: 8
-  investigationTime: 3
 --- !u!1 &4185742452107589084
 GameObject:
   m_ObjectHideFlags: 0

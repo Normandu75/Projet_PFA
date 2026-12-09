@@ -4,7 +4,8 @@ public enum InventoryItemType
 {
     Health,
     Grenade,
-    Clone
+    Clone,
+    Battery
 }
 
 [CreateAssetMenu(
