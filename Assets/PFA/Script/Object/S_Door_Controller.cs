@@ -9,6 +9,7 @@ public class S_Door_Controller : MonoBehaviour
     public List<GameObject> doors = new List<GameObject>();
     public List<GameObject> lights = new List<GameObject>();
     [SerializeField] private Transform player;
+    [SerializeField] private S_Procedural_Robot_Movement robot;
 
     [Header("Door Animation")]
     [Min(0.01f)] public float playerOpenDistance = 1.2f;
@@ -31,6 +32,14 @@ public class S_Door_Controller : MonoBehaviour
         {
             if (door != null && door.TryGetComponent(out Collider doorCollider))
                 doorCollider.isTrigger = false;
+        }
+
+        Collider[] robotColliders = robot != null ? robot.GetComponentsInChildren<Collider>(true) : null;
+        int pairCount = Mathf.Min(buttonDoors.Count, doors.Count);
+        for (int i = 0; i < pairCount; i++)
+        {
+            if (buttonDoors[i] != null && buttonDoors[i].TryGetComponent(out S_Button_Door button))
+                button.Bind(this, i, robotColliders, doors[i] != null && unlockedDoors.ContainsKey(doors[i]));
         }
     }
 
@@ -78,6 +87,19 @@ public class S_Door_Controller : MonoBehaviour
         closedDoorPositions.Add(door, door.transform.position);
         unlockedDoors.Add(door, doorCollider);
         ChangeLightColor(index, Color.green);
+        if (index < buttonDoors.Count && buttonDoors[index] != null &&
+            buttonDoors[index].TryGetComponent(out S_Button_Door button))
+        {
+            button.SetUnlocked(true);
+        }
+    }
+
+    internal bool IsRobotCollider(Collider other)
+    {
+        if (robot != null)
+            return !other.isTrigger && other.transform.IsChildOf(robot.transform);
+
+        return other.CompareTag("Ally") || other.GetComponentInParent<S_Procedural_Robot_Movement>() != null;
     }
 
     public void OpenDoor(int index)

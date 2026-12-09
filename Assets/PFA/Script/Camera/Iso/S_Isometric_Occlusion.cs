@@ -6,88 +6,187 @@ using UnityEngine.Rendering;
 [RequireComponent(typeof(Camera))]
 public sealed class S_Isometric_Occlusion : MonoBehaviour
 {
-    private const int MaxWallPlanes = 8;
-    private const float FaceTolerance = 0.025f;
-
     [SerializeField] private Transform player;
-    [SerializeField] private Shader fadeShader;
     [SerializeField] private LayerMask obstacleLayers;
     [SerializeField] private MeshCollider[] joinedWallMeshes = System.Array.Empty<MeshCollider>();
     [SerializeField, Min(0.1f)] private float joinedWallDepth = 1.1f;
-    [SerializeField, Range(0f, 1f)] private float blockedOpacity = 0.18f;
-    [SerializeField, Min(0.01f)] private float fadeOutTime = 0.16f;
-    [SerializeField, Min(0.01f)] private float fadeInTime = 0.26f;
 
-    private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
-    private static readonly int MainTex = Shader.PropertyToID("_MainTex");
-    private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
-    private static readonly int ColorProperty = Shader.PropertyToID("_Color");
-    private static readonly int Opacity = Shader.PropertyToID("_OcclusionOpacity");
-    private static readonly int WallDepth = Shader.PropertyToID("_OcclusionWallDepth");
-    private static readonly int PlaneCount = Shader.PropertyToID("_OcclusionPlaneCount");
-    private static readonly int Planes = Shader.PropertyToID("_OcclusionPlanes");
-    private static readonly int WallLimits = Shader.PropertyToID("_OcclusionWallLimits");
-    private static readonly int PlaneOpacities = Shader.PropertyToID("_OcclusionPlaneOpacities");
+    private readonly Dictionary<MeshCollider, WallMesh> walls = new Dictionary<MeshCollider, WallMesh>();
+    private readonly HashSet<MeshRenderer> hiddenObjects = new HashSet<MeshRenderer>();
+    private readonly List<MeshRenderer> colliderRenderers = new List<MeshRenderer>();
+    private readonly RaycastHit[] hits = new RaycastHit[32];
+    private Camera sceneCamera;
+    private int wallLayer;
 
-    private sealed class FadingRenderer
+    private void Awake()
     {
-        public Material[] original;
-        public Material[] cutout;
-        public List<FadingWall> walls;
-        public bool blocked;
-        public float fade;
+        sceneCamera = GetComponent<Camera>();
+        wallLayer = LayerMask.NameToLayer("Wall");
     }
 
-    private sealed class FadingWall
+    private void OnEnable()
     {
-        public WallSection section;
-        public bool blocked;
-        public float fade;
+        RenderPipelineManager.beginCameraRendering += HideObstacles;
+        RenderPipelineManager.endCameraRendering += RestoreObstacles;
     }
 
-    private readonly struct WallSection
+    private void OnDisable()
     {
-        public readonly Vector4 Plane;
-        public readonly Vector4 Limits;
-        private readonly bool followsHit;
+        RenderPipelineManager.beginCameraRendering -= HideObstacles;
+        RenderPipelineManager.endCameraRendering -= RestoreObstacles;
+        RestoreObstacles(default, sceneCamera);
+        foreach (WallMesh wall in walls.Values)
+            wall.Dispose();
+        walls.Clear();
+    }
 
-        public WallSection(Vector4 plane, Vector4 limits, bool followsHit = false)
+    private void HideObstacles(ScriptableRenderContext context, Camera camera)
+    {
+        if (camera != sceneCamera || player == null ||
+            (S_Camera_Controller.instance != null && S_Camera_Controller.instance.robotMode))
+            return;
+
+        foreach (WallMesh wall in walls.Values)
+            wall.BeginCamera();
+
+        // Trois points du personnage, avec le cadrage définitif de Cinemachine.
+        CollectBlockers(player.position + Vector3.up * 0.65f);
+        CollectBlockers(player.position + Vector3.up * 0.15f);
+        CollectBlockers(player.position - Vector3.up * 0.4f);
+
+        foreach (WallMesh wall in walls.Values)
+            wall.ApplyCut(joinedWallDepth);
+    }
+
+    private void CollectBlockers(Vector3 point)
+    {
+        Vector3 viewport = sceneCamera.WorldToViewportPoint(point);
+        if (viewport.z <= sceneCamera.nearClipPlane)
+            return;
+
+        Ray ray = sceneCamera.ViewportPointToRay(viewport);
+        float distance = Vector3.Dot(point - ray.origin, ray.direction) - 0.08f;
+        if (distance <= 0f)
+            return;
+
+        const float radius = 0.13f;
+        int layers = obstacleLayers.value & sceneCamera.cullingMask;
+        int count = Physics.SphereCastNonAlloc(ray, radius, hits, distance, layers, QueryTriggerInteraction.Ignore);
+        RaycastHit[] results = hits;
+        if (count == hits.Length)
         {
-            Plane = plane;
-            Limits = limits;
-            this.followsHit = followsHit;
+            results = Physics.SphereCastAll(ray, radius, distance, layers, QueryTriggerInteraction.Ignore);
+            count = results.Length;
         }
 
-        public bool Matches(WallSection other)
+        for (int i = 0; i < count; i++)
         {
-            if (Plane == other.Plane && Limits == other.Limits)
-                return true;
+            Collider collider = results[i].collider;
+            Transform obstacle = collider.transform;
+            if (obstacle == player || obstacle.IsChildOf(player) || player.IsChildOf(obstacle))
+                continue;
 
-            return followsHit && other.followsHit &&
-                Vector3.Dot((Vector3)Plane, (Vector3)other.Plane) > 0.999f &&
-                Mathf.Abs(Plane.w - other.Plane.w) < 0.12f &&
-                (Limits - other.Limits).sqrMagnitude < 1f;
+            if (collider is MeshCollider mesh && ((!mesh.convex && obstacle.gameObject.layer == wallLayer) ||
+                System.Array.IndexOf(joinedWallMeshes, mesh) >= 0))
+            {
+                if (mesh.Raycast(ray, out RaycastHit face, distance))
+                    CutWall(mesh, face);
+                continue;
+            }
+
+            obstacle.GetComponentsInChildren(false, colliderRenderers);
+            if (colliderRenderers.Count == 0)
+                HideObject(obstacle.GetComponentInParent<MeshRenderer>());
+            foreach (MeshRenderer renderer in colliderRenderers)
+                HideObject(renderer);
         }
+    }
+
+    private void CutWall(MeshCollider collider, RaycastHit face)
+    {
+        if (!collider.TryGetComponent(out MeshFilter filter) ||
+            !collider.TryGetComponent(out MeshRenderer renderer) || !CanHide(renderer))
+            return;
+
+        Mesh mesh = filter.sharedMesh;
+        // L'index de la face physique doit désigner le même triangle que le maillage rendu.
+        if (mesh == null || mesh != collider.sharedMesh || !mesh.isReadable)
+            return;
+
+        Matrix4x4 localToWorld = filter.transform.localToWorldMatrix;
+        if (!walls.TryGetValue(collider, out WallMesh wall) ||
+            wall.Source != mesh || wall.LocalToWorld != localToWorld)
+        {
+            wall?.Dispose();
+            walls[collider] = wall = new WallMesh(filter, mesh, localToWorld);
+        }
+
+        wall.HideSection(face);
+    }
+
+    private static bool CanHide(MeshRenderer renderer) =>
+        renderer != null && renderer.enabled && !renderer.forceRenderingOff &&
+        renderer.shadowCastingMode != ShadowCastingMode.ShadowsOnly;
+
+    private void HideObject(MeshRenderer renderer)
+    {
+        if (!CanHide(renderer))
+            return;
+
+        hiddenObjects.Add(renderer);
+        renderer.forceRenderingOff = true;
+    }
+
+    private void RestoreObstacles(ScriptableRenderContext context, Camera camera)
+    {
+        if (camera != sceneCamera)
+            return;
+
+        foreach (MeshRenderer renderer in hiddenObjects)
+        {
+            if (renderer != null)
+                renderer.forceRenderingOff = false;
+        }
+        hiddenObjects.Clear();
+
+        foreach (WallMesh wall in walls.Values)
+            wall.Restore();
     }
 
     private sealed class WallMesh
     {
+        private const float FaceTolerance = 0.025f;
+
+        public readonly Mesh Source;
+        public readonly Matrix4x4 LocalToWorld;
+
+        private readonly MeshFilter filter;
         private readonly Vector3[] vertices;
         private readonly int[] triangles;
         private readonly int[] weldedVertices;
+        private readonly int[][] submeshIndices;
+        private readonly List<int> remaining = new List<int>();
         private readonly Dictionary<(int, int), List<int>> facesByEdge = new Dictionary<(int, int), List<int>>();
-        private readonly Dictionary<int, WallSection> sections = new Dictionary<int, WallSection>();
+        private readonly Dictionary<int, WallSection> sectionsByTriangle = new Dictionary<int, WallSection>();
+        private readonly HashSet<WallSection> requested = new HashSet<WallSection>();
+        private readonly HashSet<WallSection> applied = new HashSet<WallSection>();
+        private Mesh cutMesh;
+        private float appliedDepth;
 
-        public readonly Mesh Mesh;
-        public readonly Matrix4x4 LocalToWorld;
-
-        public WallMesh(Mesh mesh, Matrix4x4 localToWorld)
+        public WallMesh(MeshFilter filter, Mesh mesh, Matrix4x4 localToWorld)
         {
-            Mesh = mesh;
+            this.filter = filter;
+            Source = mesh;
             LocalToWorld = localToWorld;
             triangles = mesh.triangles;
             vertices = mesh.vertices;
             weldedVertices = new int[vertices.Length];
+            submeshIndices = new int[mesh.subMeshCount][];
+            for (int i = 0; i < submeshIndices.Length; i++)
+            {
+                if (mesh.GetTopology(i) == MeshTopology.Triangles)
+                    submeshIndices[i] = mesh.GetIndices(i);
+            }
 
             // Les coutures UV peuvent dupliquer les sommets d'une même arête.
             var canonical = new Dictionary<Vector3Int, int>();
@@ -118,24 +217,68 @@ public sealed class S_Isometric_Occlusion : MonoBehaviour
             }
         }
 
-        private (int, int) Edge(int triangle, int edge)
-        {
-            int a = weldedVertices[triangles[triangle * 3 + edge]];
-            int b = weldedVertices[triangles[triangle * 3 + (edge + 1) % 3]];
-            return a < b ? (a, b) : (b, a);
-        }
+        public void BeginCamera() => requested.Clear();
 
-        public WallSection GetSection(RaycastHit hit)
+        public void HideSection(RaycastHit hit)
         {
             int seed = hit.triangleIndex;
             if (seed < 0 || seed >= triangles.Length / 3)
-                return SectionAroundHit(hit);
-            if (sections.TryGetValue(seed, out WallSection section))
-                return section;
+                return;
 
             Vector3 normal = hit.normal;
-            float offset = Vector3.Dot(normal, hit.point);
-            GetWallAxes(normal, out Vector3 horizontal, out Vector3 vertical);
+            Vector3 point = hit.point;
+            if (Mathf.Abs(normal.y) > 0.7f)
+            {
+                if (!TryFindWallFace(seed, point, out int side, out Vector3 sideNormal))
+                    return;
+
+                seed = side;
+                normal = sideNormal;
+                point = vertices[triangles[seed * 3]];
+            }
+
+            if (!sectionsByTriangle.TryGetValue(seed, out WallSection section))
+                section = FindSection(seed, point, normal);
+            requested.Add(section);
+        }
+
+        private bool TryFindWallFace(int seed, Vector3 hit, out int closestTriangle, out Vector3 closestNormal)
+        {
+            // Les rayons plongeants peuvent toucher le dessus d'un mur. Recherche son chant
+            // vertical voisin sans regrouper tout le dessus du maillage dans la découpe.
+            closestTriangle = -1;
+            closestNormal = Vector3.zero;
+            float closestDistance = float.PositiveInfinity;
+            for (int edge = 0; edge < 3; edge++)
+            {
+                foreach (int candidate in facesByEdge[Edge(seed, edge)])
+                {
+                    int start = candidate * 3;
+                    Vector3 a = vertices[triangles[start]];
+                    Vector3 b = vertices[triangles[start + 1]];
+                    Vector3 c = vertices[triangles[start + 2]];
+                    Vector3 normal = Vector3.Cross(b - a, c - a).normalized;
+                    if (Mathf.Abs(normal.y) > 0.7f || normal == Vector3.zero)
+                        continue;
+
+                    float distance = Mathf.Abs(Vector3.Dot(hit - a, normal));
+                    if (distance < closestDistance)
+                    {
+                        closestTriangle = candidate;
+                        closestNormal = Vector3.Dot(hit - a, normal) > 0f ? -normal : normal;
+                        closestDistance = distance;
+                    }
+                }
+            }
+            return closestTriangle >= 0;
+        }
+
+        private WallSection FindSection(int seed, Vector3 point, Vector3 normal)
+        {
+            float offset = Vector3.Dot(normal, point);
+            Vector3 reference = Mathf.Abs(normal.y) > 0.99f ? Vector3.forward : Vector3.up;
+            Vector3 horizontal = Vector3.Cross(reference, normal).normalized;
+            Vector3 vertical = Vector3.Cross(normal, horizontal);
             Vector2 min = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
             Vector2 max = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
             var pending = new List<int> { seed };
@@ -144,14 +287,14 @@ public sealed class S_Isometric_Occlusion : MonoBehaviour
             for (int i = 0; i < pending.Count; i++)
             {
                 int triangle = pending[i];
-                for (int vertex = 0; vertex < 3; vertex++)
+                for (int edge = 0; edge < 3; edge++)
                 {
-                    Vector3 position = vertices[triangles[triangle * 3 + vertex]];
+                    Vector3 position = vertices[triangles[triangle * 3 + edge]];
                     Vector2 uv = new Vector2(Vector3.Dot(position, horizontal), Vector3.Dot(position, vertical));
                     min = Vector2.Min(min, uv);
                     max = Vector2.Max(max, uv);
 
-                    foreach (int candidate in facesByEdge[Edge(triangle, vertex)])
+                    foreach (int candidate in facesByEdge[Edge(triangle, edge)])
                     {
                         if (seen.Add(candidate) && IsOnPlane(candidate, normal, offset))
                             pending.Add(candidate);
@@ -159,10 +302,9 @@ public sealed class S_Isometric_Occlusion : MonoBehaviour
                 }
             }
 
-            section = new WallSection(new Vector4(normal.x, normal.y, normal.z, -offset),
-                new Vector4(min.x, min.y, max.x, max.y));
+            var section = new WallSection(normal, offset, horizontal, vertical, min, max);
             foreach (int triangle in pending)
-                sections[triangle] = section;
+                sectionsByTriangle[triangle] = section;
             return section;
         }
 
@@ -173,328 +315,125 @@ public sealed class S_Isometric_Occlusion : MonoBehaviour
                 Mathf.Abs(Vector3.Dot(normal, vertices[triangles[start + 1]]) - offset) <= FaceTolerance &&
                 Mathf.Abs(Vector3.Dot(normal, vertices[triangles[start + 2]]) - offset) <= FaceTolerance;
         }
-    }
 
-    private readonly Dictionary<Renderer, FadingRenderer> fading = new Dictionary<Renderer, FadingRenderer>();
-    private readonly Dictionary<MeshCollider, WallMesh> wallMeshes = new Dictionary<MeshCollider, WallMesh>();
-    private readonly List<Renderer> complete = new List<Renderer>();
-    private readonly List<Renderer> colliderRenderers = new List<Renderer>();
-    private readonly RaycastHit[] hits = new RaycastHit[32];
-    private readonly Vector4[] wallPlanes = new Vector4[MaxWallPlanes];
-    private readonly Vector4[] wallLimits = new Vector4[MaxWallPlanes];
-    private readonly float[] wallOpacities = new float[MaxWallPlanes];
-    private Camera sceneCamera;
-    private int wallLayer;
-
-    private void Awake()
-    {
-        sceneCamera = GetComponent<Camera>();
-        wallLayer = LayerMask.NameToLayer("Wall");
-    }
-
-    private void OnEnable()
-    {
-        RenderPipelineManager.beginCameraRendering += FadeObstacles;
-    }
-
-    private void OnDisable()
-    {
-        RenderPipelineManager.beginCameraRendering -= FadeObstacles;
-        RestoreAll();
-        wallMeshes.Clear();
-    }
-
-    private void FadeObstacles(ScriptableRenderContext context, Camera camera)
-    {
-        if (camera != sceneCamera)
-            return;
-
-        if (player == null || fadeShader == null ||
-            (S_Camera_Controller.instance != null && S_Camera_Controller.instance.robotMode))
+        private (int, int) Edge(int triangle, int edge)
         {
-            RestoreAll();
-            return;
+            int a = weldedVertices[triangles[triangle * 3 + edge]];
+            int b = weldedVertices[triangles[triangle * 3 + (edge + 1) % 3]];
+            return a < b ? (a, b) : (b, a);
         }
 
-        foreach (FadingRenderer state in fading.Values)
+        public void ApplyCut(float wallDepth)
         {
-            state.blocked = false;
-            if (state.walls != null)
-            {
-                foreach (FadingWall wall in state.walls)
-                    wall.blocked = false;
-            }
-        }
-
-        // L'orientation définitive de Cinemachine est disponible avant le culling de la caméra.
-        CollectBlockers(player.position + Vector3.up * 0.65f);
-        CollectBlockers(player.position + Vector3.up * 0.15f);
-        CollectBlockers(player.position - Vector3.up * 0.4f);
-
-        foreach (KeyValuePair<Renderer, FadingRenderer> entry in fading)
-        {
-            Renderer renderer = entry.Key;
-            FadingRenderer state = entry.Value;
-            if (renderer == null || !UpdateFade(state))
-            {
-                Restore(renderer, state);
-                complete.Add(renderer);
-            }
-        }
-
-        foreach (Renderer renderer in complete)
-            fading.Remove(renderer);
-        complete.Clear();
-    }
-
-    private void CollectBlockers(Vector3 point)
-    {
-        Vector3 viewport = sceneCamera.WorldToViewportPoint(point);
-        if (viewport.z <= sceneCamera.nearClipPlane)
-            return;
-
-        // Le même rayon de projection fonctionne en perspective et en orthographique.
-        Ray ray = sceneCamera.ViewportPointToRay(viewport);
-        float distance = Vector3.Dot(point - ray.origin, ray.direction) - 0.08f;
-        if (distance <= 0f)
-            return;
-
-        const float radius = 0.13f;
-        int layers = obstacleLayers.value & sceneCamera.cullingMask;
-        int count = Physics.SphereCastNonAlloc(ray, radius, hits, distance, layers, QueryTriggerInteraction.Ignore);
-        RaycastHit[] results = hits;
-        if (count == hits.Length)
-        {
-            results = Physics.SphereCastAll(ray, radius, distance, layers, QueryTriggerInteraction.Ignore);
-            count = results.Length;
-        }
-
-        for (int i = 0; i < count; i++)
-        {
-            Collider collider = results[i].collider;
-            Transform obstacle = collider.transform;
-            if (obstacle == player || obstacle.IsChildOf(player) || player.IsChildOf(obstacle))
-                continue;
-
-            WallSection? section = null;
-            if (collider is MeshCollider mesh && ((!mesh.convex && obstacle.gameObject.layer == wallLayer) ||
-                    System.Array.IndexOf(joinedWallMeshes, mesh) >= 0))
-            {
-                // Le rayon donne la face exacte, même aux arêtes où le sphere cast dévie sa normale.
-                if (!collider.Raycast(ray, out RaycastHit face, distance))
-                    continue;
-
-                section = FindWallSection(mesh, face);
-                if (obstacle.TryGetComponent(out MeshRenderer wallRenderer))
-                {
-                    AddBlocker(wallRenderer, section);
-                    continue;
-                }
-            }
-
-            obstacle.GetComponentsInChildren(false, colliderRenderers);
-            if (colliderRenderers.Count == 0)
-                AddBlocker(obstacle.GetComponentInParent<MeshRenderer>(), section);
-            foreach (Renderer renderer in colliderRenderers)
-                AddBlocker(renderer, section);
-        }
-    }
-
-    private WallSection FindWallSection(MeshCollider collider, RaycastHit hit)
-    {
-        Mesh mesh = collider.sharedMesh;
-        if (mesh == null || !mesh.isReadable)
-            return SectionAroundHit(hit);
-
-        Matrix4x4 localToWorld = collider.transform.localToWorldMatrix;
-        if (!wallMeshes.TryGetValue(collider, out WallMesh geometry) ||
-            geometry.Mesh != mesh || geometry.LocalToWorld != localToWorld)
-        {
-            geometry = new WallMesh(mesh, localToWorld);
-            wallMeshes[collider] = geometry;
-        }
-
-        return geometry.GetSection(hit);
-    }
-
-    private static WallSection SectionAroundHit(RaycastHit hit)
-    {
-        Vector3 normal = hit.normal;
-        GetWallAxes(normal, out Vector3 horizontal, out Vector3 vertical);
-        float x = Vector3.Dot(hit.point, horizontal);
-        float y = Vector3.Dot(hit.point, vertical);
-        const float reach = 1.4f;
-        return new WallSection(new Vector4(normal.x, normal.y, normal.z, -Vector3.Dot(normal, hit.point)),
-            new Vector4(x - reach, y - reach, x + reach, y + reach), followsHit: true);
-    }
-
-    private static void GetWallAxes(Vector3 normal, out Vector3 horizontal, out Vector3 vertical)
-    {
-        Vector3 reference = Mathf.Abs(normal.y) > 0.99f ? Vector3.forward : Vector3.up;
-        horizontal = Vector3.Cross(reference, normal).normalized;
-        vertical = Vector3.Cross(normal, horizontal);
-    }
-
-    private void AddBlocker(Renderer renderer, WallSection? section)
-    {
-        if (!(renderer is MeshRenderer) || !renderer.enabled || renderer.forceRenderingOff ||
-            renderer.shadowCastingMode == ShadowCastingMode.ShadowsOnly)
-        {
-            return;
-        }
-
-        if (!fading.TryGetValue(renderer, out FadingRenderer state))
-            state = BeginFade(renderer);
-        if (state == null)
-            return;
-
-        if (!section.HasValue)
-        {
-            if (state.walls == null)
-                state.blocked = true;
-            return;
-        }
-
-        state.walls ??= new List<FadingWall>();
-        WallSection hit = section.Value;
-        foreach (FadingWall wall in state.walls)
-        {
-            if (wall.section.Matches(hit))
-            {
-                wall.section = hit;
-                wall.blocked = true;
+            if (requested.Count == 0 || filter == null || filter.sharedMesh != Source)
                 return;
-            }
-        }
 
-        if (state.walls.Count < MaxWallPlanes)
-            state.walls.Add(new FadingWall { section = hit, blocked = true });
-    }
-
-    private bool UpdateFade(FadingRenderer state)
-    {
-        float opacity = 1f;
-        int planeCount = 0;
-        if (state.walls == null)
-        {
-            state.fade = AdvanceFade(state.fade, state.blocked);
-            if (state.fade <= 0f)
-                return false;
-            opacity = Mathf.SmoothStep(1f, blockedOpacity, state.fade);
-        }
-        else
-        {
-            for (int i = state.walls.Count - 1; i >= 0; i--)
+            if (cutMesh == null)
             {
-                FadingWall wall = state.walls[i];
-                wall.fade = AdvanceFade(wall.fade, wall.blocked);
-                if (wall.fade <= 0f)
+                cutMesh = Instantiate(Source);
+                cutMesh.hideFlags = HideFlags.HideAndDontSave;
+                cutMesh.MarkDynamic();
+            }
+
+            if (wallDepth != appliedDepth || !applied.SetEquals(requested))
+            {
+                int triangle = 0;
+                for (int submesh = 0; submesh < submeshIndices.Length; submesh++)
                 {
-                    state.walls.RemoveAt(i);
-                    continue;
+                    int[] indices = submeshIndices[submesh];
+                    if (indices == null)
+                        continue;
+
+                    remaining.Clear();
+                    for (int i = 0; i < indices.Length; i += 3, triangle++)
+                    {
+                        int a = indices[i];
+                        int b = indices[i + 1];
+                        int c = indices[i + 2];
+                        if (IsHidden(triangle, vertices[a], vertices[b], vertices[c], wallDepth))
+                            continue;
+
+                        remaining.Add(a);
+                        remaining.Add(b);
+                        remaining.Add(c);
+                    }
+
+                    cutMesh.SetTriangles(remaining, submesh, calculateBounds: false);
                 }
 
-                wallPlanes[planeCount] = wall.section.Plane;
-                wallLimits[planeCount] = wall.section.Limits;
-                wallOpacities[planeCount] = Mathf.SmoothStep(1f, blockedOpacity, wall.fade);
-                planeCount++;
+                applied.Clear();
+                applied.UnionWith(requested);
+                appliedDepth = wallDepth;
             }
 
-            if (planeCount == 0)
-                return false;
+            filter.sharedMesh = cutMesh;
         }
 
-        for (int i = 0; i < state.cutout.Length; i++)
+        private bool IsHidden(int triangle, Vector3 a, Vector3 b, Vector3 c, float wallDepth)
         {
-            Material material = state.cutout[i];
-            if (material == state.original[i])
-                continue;
+            if (sectionsByTriangle.TryGetValue(triangle, out WallSection front) && requested.Contains(front))
+                return true;
 
-            material.SetFloat(Opacity, opacity);
-            material.SetFloat(PlaneCount, planeCount);
-            if (planeCount > 0)
+            foreach (WallSection section in requested)
             {
-                material.SetFloat(WallDepth, joinedWallDepth);
-                material.SetVectorArray(Planes, wallPlanes);
-                material.SetVectorArray(WallLimits, wallLimits);
-                material.SetFloatArray(PlaneOpacities, wallOpacities);
+                if (section.CoversBackOrCap(a, b, c, wallDepth))
+                    return true;
             }
+            return false;
         }
 
-        return true;
-    }
-
-    private float AdvanceFade(float fade, bool blocked) =>
-        Mathf.MoveTowards(fade, blocked ? 1f : 0f, Time.unscaledDeltaTime / (blocked ? fadeOutTime : fadeInTime));
-
-    private FadingRenderer BeginFade(Renderer renderer)
-    {
-        Material[] original = renderer.sharedMaterials;
-        if (original.Length == 0)
-            return null;
-
-        var cutout = (Material[])original.Clone();
-        bool converted = false;
-        for (int i = 0; i < original.Length; i++)
+        public void Restore()
         {
-            Material source = original[i];
-            if (source == null || source.renderQueue >= (int)RenderQueue.Transparent)
-                continue;
+            if (cutMesh != null && filter != null && filter.sharedMesh == cutMesh)
+                filter.sharedMesh = Source;
+        }
 
-            var material = new Material(source) { shader = fadeShader, hideFlags = HideFlags.HideAndDontSave };
-            foreach (LocalKeyword keyword in source.enabledKeywords)
+        public void Dispose()
+        {
+            Restore();
+            if (cutMesh != null)
+                Destroy(cutMesh);
+        }
+
+        private sealed class WallSection
+        {
+            private readonly Vector3 normal;
+            private readonly float offset;
+            private readonly Vector3 horizontal;
+            private readonly Vector3 vertical;
+            private readonly Vector2 min;
+            private readonly Vector2 max;
+
+            public WallSection(Vector3 normal, float offset, Vector3 horizontal, Vector3 vertical, Vector2 min, Vector2 max)
             {
-                LocalKeyword fadeKeyword = fadeShader.keywordSpace.FindKeyword(keyword.name);
-                if (fadeKeyword.isValid)
-                    material.EnableKeyword(fadeKeyword);
+                this.normal = normal;
+                this.offset = offset;
+                this.horizontal = horizontal;
+                this.vertical = vertical;
+                this.min = min;
+                this.max = max;
             }
 
-            if (source.shader.name == "Universal Render Pipeline/Unlit")
-                material.EnableKeyword("_OCCLUSION_UNLIT");
-
-            if (!source.HasProperty(BaseMap) && source.HasProperty(MainTex))
+            public bool CoversBackOrCap(Vector3 a, Vector3 b, Vector3 c, float wallDepth)
             {
-                material.SetTexture(BaseMap, source.GetTexture(MainTex));
-                material.SetTextureScale(BaseMap, source.GetTextureScale(MainTex));
-                material.SetTextureOffset(BaseMap, source.GetTextureOffset(MainTex));
+                Vector3 faceNormal = Vector3.Cross(b - a, c - a).normalized;
+                bool back = Vector3.Dot(faceNormal, normal) < -0.95f &&
+                    offset - Vector3.Dot(normal, a) > FaceTolerance;
+                bool cap = Mathf.Abs(Vector3.Dot(faceNormal, vertical)) > 0.95f;
+                return (back || cap) && Contains(a, wallDepth) && Contains(b, wallDepth) && Contains(c, wallDepth);
             }
 
-            if (!source.HasProperty(BaseColor) && source.HasProperty(ColorProperty))
-                material.SetColor(BaseColor, source.GetColor(ColorProperty));
+            private bool Contains(Vector3 point, float wallDepth)
+            {
+                float depth = offset - Vector3.Dot(normal, point);
+                if (depth < -FaceTolerance || depth > wallDepth + FaceTolerance)
+                    return false;
 
-            cutout[i] = material;
-            converted = true;
+                float x = Vector3.Dot(horizontal, point);
+                float y = Vector3.Dot(vertical, point);
+                return x >= min.x - FaceTolerance && x <= max.x + FaceTolerance &&
+                    y >= min.y - FaceTolerance && y <= max.y + FaceTolerance;
+            }
         }
-
-        if (!converted)
-            return null;
-
-        var state = new FadingRenderer
-        {
-            original = original,
-            cutout = cutout
-        };
-        fading.Add(renderer, state);
-        renderer.sharedMaterials = cutout;
-        return state;
-    }
-
-    private static void Restore(Renderer renderer, FadingRenderer state)
-    {
-        if (renderer != null)
-            renderer.sharedMaterials = state.original;
-
-        for (int i = 0; i < state.cutout.Length; i++)
-        {
-            if (state.cutout[i] != state.original[i])
-                Destroy(state.cutout[i]);
-        }
-    }
-
-    private void RestoreAll()
-    {
-        foreach (KeyValuePair<Renderer, FadingRenderer> entry in fading)
-            Restore(entry.Key, entry.Value);
-        fading.Clear();
     }
 }
