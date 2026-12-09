@@ -531,7 +531,7 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 7169
   joinedWallMeshes:
-  - {fileID: 1409810973}
+  - {fileID: 0}
   joinedWallDepth: 1.1
   blockedOpacity: 0.18
   fadeOutTime: 0.16
