@@ -6408,6 +6408,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::S_Robot_Follow_Player
   yawSmoothTime: 0.12
+  cameraSideOffset: 0.75
 --- !u!114 &432591106
 MonoBehaviour:
   m_ObjectHideFlags: 0
