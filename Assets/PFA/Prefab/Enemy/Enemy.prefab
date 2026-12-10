@@ -442,7 +442,7 @@ MonoBehaviour:
   viewDistance: 10
   obstacleMask:
     serializedVersion: 2
-    m_Bits: 4096
+    m_Bits: 7169
 --- !u!195 &7945400077250506984
 NavMeshAgent:
   m_ObjectHideFlags: 0
@@ -502,6 +502,7 @@ MonoBehaviour:
   detectionLight: {fileID: 2017985976899292398}
   attackProgressBar: {fileID: 4949102469406225224}
   detectionProgressBar: {fileID: 8901816597813719293}
+  showDetectionSlider: 1
   flashlightDetectionTime: 1.5
   visionDetectionTime: 1
   detectionDecayTime: 2

@@ -34,6 +34,7 @@ public class EnemyAI : MonoBehaviour
     [Tooltip("Rayon de détection du joueur debout, même hors du cône.")]
     [SerializeField, Min(0.1f)] private float detectionRadius = 3f;
     [SerializeField, Range(0.1f, 1f)] private float crouchedDetectionRadius = 0.62f;
+    [Tooltip("Autorise la vision au-delà du rayon de proximité, dans le cône d'EnemyDetection.")]
     [SerializeField] private bool detectBeyondProximity = true;
     [SerializeField] private bool showDetectionGizmo = true;
     private Transform _activeDecoy;
@@ -91,6 +92,8 @@ public class EnemyAI : MonoBehaviour
     // =====================================================================
     [Header("Barre de détection")]
     [SerializeField] private Slider detectionProgressBar;
+    [Tooltip("Affiche la jauge si son objet et son composant Slider sont actifs.")]
+    [SerializeField] private bool showDetectionSlider = true;
     [Header("Vitesses de détection")]
     [SerializeField, Min(0.01f)] private float flashlightDetectionTime = 3f;
     [SerializeField, Min(0.01f)] private float visionDetectionTime = 1.5f;
@@ -98,10 +101,12 @@ public class EnemyAI : MonoBehaviour
     [SerializeField, Min(0.01f)] private float detectionDecayTime = 2f;
     [SerializeField, Range(0.05f, 0.95f)] private float suspicionThreshold = 0.3f;
     private readonly HashSet<S_Field_Of_View> illuminatingBeams = new HashSet<S_Field_Of_View>();
+    private Collider[] flashlightTargets;
     private float detectionProgress;
     private float lastExposureTime;
     private Vector3 suspicionPosition;
     private Graphic detectionFill;
+    private CanvasGroup detectionSliderCanvas;
 
     // LUMIÈRE 
     [Header("Lumière de vision")]
@@ -140,6 +145,7 @@ public class EnemyAI : MonoBehaviour
         _defaultStoppingDistance = _agent.stoppingDistance;
         _body = GetComponent<Rigidbody>();
         _detection = GetComponent<EnemyDetection>();
+        flashlightTargets = GetComponentsInChildren<Collider>(true);
         if (alertLaunchPoint == null)
             alertLaunchPoint = transform;
     }
@@ -151,11 +157,17 @@ public class EnemyAI : MonoBehaviour
     {
         EnemyManager.Instance?.Unregister(this);
         StopBehaviourRoutine();
+        if (detectionSliderCanvas != null)
+            detectionSliderCanvas.alpha = 0f;
     }
     private void Start()
     {
         if (detectionProgressBar != null)
         {
+            if (!detectionProgressBar.TryGetComponent(out detectionSliderCanvas))
+                detectionSliderCanvas = detectionProgressBar.gameObject.AddComponent<CanvasGroup>();
+            detectionSliderCanvas.interactable = false;
+            detectionSliderCanvas.blocksRaycasts = false;
             detectionProgressBar.minValue = 0f;
             detectionProgressBar.maxValue = 1f;
             detectionProgressBar.interactable = false;
@@ -210,7 +222,8 @@ public class EnemyAI : MonoBehaviour
         if (mainCamera == null)
             return;
         FaceBarToCamera(attackProgressBar, mainCamera);
-        FaceBarToCamera(detectionProgressBar, mainCamera);
+        if (detectionSliderCanvas != null && detectionSliderCanvas.alpha > 0f)
+            FaceBarToCamera(detectionProgressBar, mainCamera);
     }
     private void FaceBarToCamera(Slider bar, Camera cam)
     {
@@ -512,18 +525,7 @@ public class EnemyAI : MonoBehaviour
             _agent.SetDestination(player.position);
     }
 
-    private bool CanTrackPlayer(Transform player)
-    {
-        if (player == null || DecoyClone.IsActive)
-            return false;
-
-        if (GetPlayerExposure(player) > 0f || _detection.CanSeePlayer(out _))
-            return true;
-
-        PlayerStealth cover = _detection.PlayerCover;
-        return (cover == null || !cover.IsHidden) && TryGetFlashlightOrigin(out _) &&
-            _detection.HasLineOfSight(_detection.GetPlayerSightPoint(player));
-    }
+    private bool CanTrackPlayer(Transform player) => !DecoyClone.IsActive && GetPlayerExposure(player) > 0f;
 
     private void TickChasing()
     {
@@ -1201,7 +1203,7 @@ public class EnemyAI : MonoBehaviour
         float closest = float.PositiveInfinity;
         foreach (S_Field_Of_View beam in illuminatingBeams)
         {
-            if (beam == null || !beam.IsEmitting)
+            if (beam == null || !beam.IsIlluminating(this, flashlightTargets))
                 continue;
 
             Vector3 origin = beam.ViewOrigin;
@@ -1264,7 +1266,7 @@ public class EnemyAI : MonoBehaviour
         detectionProgress = Mathf.Clamp01(detectionProgress + rate * Time.deltaTime);
         if (detectionProgress >= 1f)
         {
-            if (playerExposure > 0f || CanTrackPlayer(player))
+            if (playerExposure > 0f)
                 BeginChase(player);
             else
                 BeginInvestigation(suspicionPosition);
@@ -1288,15 +1290,16 @@ public class EnemyAI : MonoBehaviour
 
     private void UpdateDetectionBar()
     {
-        if (detectionProgressBar == null)
+        if (detectionProgressBar == null || detectionSliderCanvas == null)
             return;
 
         bool alerted = !_isDistractedByClone && (_state == EnemyState.Chasing ||
             _state == EnemyState.Distracted || _state == EnemyState.BreakingLocker);
         float value = alerted ? 1f : detectionProgress;
-        bool visible = value > 0f && !isPreparingAttack;
-        if (detectionProgressBar.gameObject.activeSelf != visible)
-            detectionProgressBar.gameObject.SetActive(visible);
+        bool visible = showDetectionSlider && detectionProgressBar.isActiveAndEnabled && value > 0f && !isPreparingAttack;
+        detectionSliderCanvas.alpha = visible ? 1f : 0f;
+        if (!visible)
+            return;
         detectionProgressBar.SetValueWithoutNotify(value);
         if (detectionFill != null)
             detectionFill.color = alerted ? chasingLightColor :
@@ -1307,10 +1310,9 @@ public class EnemyAI : MonoBehaviour
     {
         detectionProgress = 0f;
         if (detectionProgressBar != null)
-        {
             detectionProgressBar.SetValueWithoutNotify(0f);
-            detectionProgressBar.gameObject.SetActive(false);
-        }
+        if (detectionSliderCanvas != null)
+            detectionSliderCanvas.alpha = 0f;
     }
 
 }
