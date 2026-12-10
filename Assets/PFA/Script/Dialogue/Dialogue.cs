@@ -1,132 +1,99 @@
-using UnityEngine;
-using TMPro;
 using System.Collections;
+using TMPro;
+using UnityEngine;
 using UnityEngine.InputSystem;
 
 public class Dialogue : MonoBehaviour
 {
     public TextMeshProUGUI textComponent;
-    public DialogueSequence[] dialogues;         //L'ensemble des lignes de dialogue
-    public float textSpeed;         //Vitesse d'affichage du texte
-
+    public DialogueSequence[] dialogues;
+    public float textSpeed;
     public Color character1Color = Color.blue;
-    public Color character2Color = Color.orange; 
+    public Color character2Color = new Color(1f, 0.5f, 0f);
+    private DialogueSequence sequence;
+    private int line;
+    private Coroutine typing;
+    private float previousScale;
+    public bool IsPlaying => sequence != null;
 
-    private int index;          //Index de la ligne de dialogue actuelle
-    private DialogueSequence currentDialogue;
-    private bool isTyping;
-
-    private float previousTimeScale; // Variable pour gérer la pause
-
-
-    void Update()       //Vérifie si le joueur a cliqué pour passer à la ligne suivante
+    public bool CanPlay(int id)
     {
-        if (Input.GetMouseButtonDown(0) || Gamepad.current.buttonSouth.wasPressedThisFrame)
-        {
-            if (currentDialogue == null)
-                return;
-
-            if (isTyping)
-            {
-                StopAllCoroutines();
-                textComponent.text = GetColoredLine();
-                isTyping = false;
-            }
-            else
-            {
-                NextLine();
-            }
-        }
+        if (IsPlaying || !enabled || !textComponent || dialogues == null ||
+            id < 0 || id >= dialogues.Length) return false;
+        var item = dialogues[id];
+        return item != null && item.lines != null && item.lines.Length > 0 &&
+            item.speakers != null && item.lines.Length == item.speakers.Length &&
+            (transform.parent == null || transform.parent.gameObject.activeInHierarchy);
     }
 
-    public void PlayDialogue(int dialogueIndex)
+    public void PlayDialogue(int dialogueIndex) => TryPlay(dialogueIndex);
 
+    public bool TryPlay(int id)
     {
-        if (dialogueIndex < 0 || dialogueIndex >= dialogues.Length)
-        
-           return;
-
-        currentDialogue = dialogues[dialogueIndex];
-
-        if (currentDialogue.lines.Length == 0||
-            currentDialogue.speakers.Length != currentDialogue.lines.Length)
-
-        {
-            currentDialogue = null;
-            return;
-        }
-
-
-
-        StopAllCoroutines();
-
-        previousTimeScale = Time.timeScale;
-
-        Time.timeScale = 0f;
-
+        if (!CanPlay(id)) return false;
         gameObject.SetActive(true);
-
-        index = 0;
-        textComponent.text = string.Empty;
-
-        StartCoroutine(TypeLine());
+        sequence = dialogues[id];
+        previousScale = Time.timeScale;
+        Time.timeScale = 0f;
+        line = 0;
+        ShowLine();
+        return true;
     }
 
-    string GetColoredLine()     //Affiche la ligne de dialogue actuelle avec la couleur appropriée pour le personnage qui parle
+    private void ShowLine()
     {
-        string colorHex = ColorUtility.ToHtmlStringRGB(
-            currentDialogue.speakers[index] == "Character1" ? character1Color : character2Color); 
-
-        return "<color=#" + colorHex + ">" +  // Ajoute la couleur appropriée au texte
-            currentDialogue.lines[index] +
-            "</color>";
+        textComponent.color = sequence.speakers[line] == "Character1" ? character1Color : character2Color;
+        textComponent.text = sequence.lines[line] ?? string.Empty;
+        textComponent.maxVisibleCharacters = int.MaxValue;
+        textComponent.ForceMeshUpdate();
+        int length = textComponent.textInfo.characterCount;
+        if (textSpeed > 0 && length > 0)
+            typing = StartCoroutine(Reveal(length));
     }
 
-    IEnumerator TypeLine()   //Affiche le texte caractère par caractère
+    private IEnumerator Reveal(int length)
     {
-        isTyping = true;
-
-        string colorHex = ColorUtility.ToHtmlStringRGB(
-            currentDialogue.speakers[index] == "Character1"   // Vérifie quel personnage parle pour déterminer la couleur du texte
-            ? character1Color
-            : character2Color
-        );
-
-        textComponent.text = "<color=#" + colorHex + ">";  // Ajoute la couleur appropriée au texte
-
-        foreach (char c in currentDialogue.lines[index].ToCharArray())
+        for (int i = 1; i <= length; i++)
         {
-            textComponent.text += c;
-
-            // Continue même lorsque le jeu est en pause
+            textComponent.maxVisibleCharacters = i;
             yield return new WaitForSecondsRealtime(textSpeed);
         }
-
-        textComponent.text += "</color>"; 
-
-        isTyping = false;
-
+        typing = null;
     }
 
-    void NextLine()    //Passe à la ligne suivante du dialogue
+    private void Update()
     {
-        if (currentDialogue == null)
-            return;
-
-        if (index < currentDialogue.lines.Length - 1)
+        if (!IsPlaying) return;
+        bool advance = (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) ||
+            (Gamepad.current != null && Gamepad.current.buttonSouth.wasPressedThisFrame);
+        if (!advance) return;
+        if (typing != null)
         {
-            index++;
-            textComponent.text = string.Empty;
-            StartCoroutine(TypeLine());
+            StopCoroutine(typing);
+            typing = null;
+            textComponent.maxVisibleCharacters = int.MaxValue;
         }
-        else
-        {
-            textComponent.text = string.Empty;
-            currentDialogue = null;
+        else if (++line < sequence.lines.Length) ShowLine();
+        else Close();
+    }
 
-            Time.timeScale = previousTimeScale; // Désactive la pause
-            gameObject.SetActive(false);
-        }
+    public void Close()
+    {
+        if (!IsPlaying) return;
+        FinishDialogue();
+        gameObject.SetActive(false);
+    }
+
+    private void OnDisable() => FinishDialogue();
+
+    private void FinishDialogue()
+    {
+        if (!IsPlaying) return;
+        if (typing != null) StopCoroutine(typing);
+        typing = null;
+        sequence = null;
+        Time.timeScale = previousScale;
+        if (textComponent) textComponent.text = string.Empty;
     }
 }
 
