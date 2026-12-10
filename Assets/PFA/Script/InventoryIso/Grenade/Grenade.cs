@@ -12,7 +12,26 @@ public class Grenade : MonoBehaviour
     [SerializeField] private float distractionRadius = 8f;
     [SerializeField] private LayerMask enemyLayers = ~0;
 
+    private static readonly HashSet<Renderer> activeModels = new();
+    internal static IReadOnlyCollection<Renderer> ActiveModels => activeModels;
+
     private readonly HashSet<EnemyAI> affectedEnemies = new();
+    private MeshRenderer[] models;
+
+    private void Awake()
+    {
+        models = GetComponentsInChildren<MeshRenderer>(true);
+    }
+
+    private void OnEnable()
+    {
+        activeModels.UnionWith(models);
+    }
+
+    private void OnDisable()
+    {
+        activeModels.ExceptWith(models);
+    }
 
     private void Start()
     {

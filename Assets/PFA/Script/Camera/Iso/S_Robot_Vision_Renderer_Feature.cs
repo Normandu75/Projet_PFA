@@ -85,6 +85,7 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
             public Material material;
             public IReadOnlyCollection<Renderer> renderers;
             public IReadOnlyCollection<Renderer> enemyRenderers;
+            public IReadOnlyCollection<Renderer> grenadeModels;
             public int cullingMask;
         }
 
@@ -185,7 +186,8 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
         private TextureHandle RenderVisibilityMask(RenderGraph graph, RenderTextureDescriptor descriptor,
             TextureHandle depth, S_Robot_Vision vision, int cullingMask)
         {
-            if (vision.VisibleRenderers.Count == 0 && vision.EnemyRenderers.Count == 0)
+            IReadOnlyCollection<Renderer> grenadeModels = Grenade.ActiveModels;
+            if (vision.VisibleRenderers.Count == 0 && vision.EnemyRenderers.Count == 0 && grenadeModels.Count == 0)
                 return descriptor.dimension == TextureDimension.Tex2DArray
                     ? graph.defaultResources.blackTextureArrayXR
                     : graph.defaultResources.blackTexture;
@@ -198,12 +200,14 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
             data.material = material;
             data.renderers = vision.VisibleRenderers;
             data.enemyRenderers = vision.EnemyRenderers;
+            data.grenadeModels = grenadeModels;
             data.cullingMask = cullingMask;
             builder.UseTexture(depth, AccessFlags.Read);
             builder.SetRenderAttachment(mask, 0, AccessFlags.Write);
             builder.SetRenderFunc(static (ExemptionPassData data, RasterGraphContext context) =>
             {
                 DrawMask(context.cmd, data.material, data.renderers, 1, data.cullingMask);
+                DrawMask(context.cmd, data.material, data.grenadeModels, 1, data.cullingMask);
                 DrawMask(context.cmd, data.material, data.enemyRenderers, 2, data.cullingMask);
             });
             return mask;
