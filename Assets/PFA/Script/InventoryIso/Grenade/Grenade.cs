@@ -18,45 +18,68 @@ public class Grenade : MonoBehaviour
     internal static IReadOnlyCollection<Light> ActiveLights => activeLights;
 
     private readonly HashSet<EnemyAI> affectedEnemies = new();
-    private MeshRenderer[] models;
+    private MeshRenderer body;
+    private Collider bodyCollider;
     private Light[] lights;
+    private float? haloHeight;
 
     private void Awake()
     {
-        models = GetComponentsInChildren<MeshRenderer>(true);
+        body = GetComponentInChildren<MeshRenderer>(true);
+        bodyCollider = body != null ? body.GetComponent<Collider>() : null;
         lights = GetComponentsInChildren<Light>(true);
-        if (!TryGetComponent(out MeshFilter body) || body.sharedMesh == null)
+
+        Camera camera = Camera.main;
+        if (camera == null || !camera.TryGetComponent(out S_Robot_Vision vision) || vision.CharacterHalo == null)
             return;
 
-        // Mesure uniquement le corps de l'enfant Grenade, à son échelle de jeu.
-        Vector3 size = Vector3.Scale(body.sharedMesh.bounds.size, transform.lossyScale);
-        float width = Mathf.Max(Mathf.Abs(size.x), Mathf.Abs(size.z));
-        if (TryGetComponent(out SphereCollider bodyCollider))
-        {
-            Vector3 scale = transform.lossyScale;
-            float colliderWidth = 2f * bodyCollider.radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.z));
-            width = Mathf.Min(width, colliderWidth);
-        }
-        if (width <= 0f)
-            return;
-
+        Light characterHalo = vision.CharacterHalo;
         foreach (Light light in lights)
         {
             if (light.type == LightType.Point)
-                light.range = width;
+                light.range = characterHalo.range;
         }
+
+        Collider characterBody = characterHalo.GetComponentInParent<Collider>();
+        if (characterBody != null && characterBody.enabled)
+            haloHeight = characterHalo.transform.position.y - characterBody.bounds.min.y;
+
+        PositionHalo();
     }
 
     private void OnEnable()
     {
-        activeModels.UnionWith(models);
+        if (body != null)
+            activeModels.Add(body);
         activeLights.UnionWith(lights);
     }
 
     private void OnDisable()
     {
-        activeModels.ExceptWith(models);
+        if (body != null)
+            activeModels.Remove(body);
         activeLights.ExceptWith(lights);
+    }
+
+    private void LateUpdate()
+    {
+        PositionHalo();
+    }
+
+    private void PositionHalo()
+    {
+        if (!haloHeight.HasValue || bodyCollider == null || !bodyCollider.enabled)
+            return;
+
+        // À la même hauteur au-dessus du sol, la même portée donne le même disque.
+        Bounds bounds = bodyCollider.bounds;
+        Vector3 position = bounds.center;
+        position.y = bounds.min.y + haloHeight.Value;
+        foreach (Light light in lights)
+        {
+            if (light != null && light.type == LightType.Point)
+                light.transform.position = position;
+        }
     }
 
     private void Start()
