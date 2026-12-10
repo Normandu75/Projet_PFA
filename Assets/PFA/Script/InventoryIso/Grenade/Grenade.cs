@@ -13,24 +13,30 @@ public class Grenade : MonoBehaviour
     [SerializeField] private LayerMask enemyLayers = ~0;
 
     private static readonly HashSet<Renderer> activeModels = new();
+    private static readonly HashSet<Light> activeLights = new();
     internal static IReadOnlyCollection<Renderer> ActiveModels => activeModels;
+    internal static IReadOnlyCollection<Light> ActiveLights => activeLights;
 
     private readonly HashSet<EnemyAI> affectedEnemies = new();
     private MeshRenderer[] models;
+    private Light[] lights;
 
     private void Awake()
     {
         models = GetComponentsInChildren<MeshRenderer>(true);
+        lights = GetComponentsInChildren<Light>(true);
     }
 
     private void OnEnable()
     {
         activeModels.UnionWith(models);
+        activeLights.UnionWith(lights);
     }
 
     private void OnDisable()
     {
         activeModels.ExceptWith(models);
+        activeLights.ExceptWith(lights);
     }
 
     private void Start()

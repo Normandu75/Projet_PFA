@@ -61,7 +61,7 @@ Shader "Hidden/ProjetPFA/RobotVision"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
 
             TEXTURE2D_X(_ExemptionMask);
-            #define MAX_DOOR_LIGHTS 8
+            #define MAX_POINT_LIGHTS 16
             #define MAX_ALERT_LIGHTS 8
 
             CBUFFER_START(UnityPerMaterial)
@@ -70,8 +70,8 @@ Shader "Hidden/ProjetPFA/RobotVision"
                 float4 _CharacterOriginRange;
                 float4 _LightShadowIndices;
                 float4 _WaitingOriginRange;
-                float4 _DoorLightOrigins[MAX_DOOR_LIGHTS];
-                float _DoorLightCount;
+                float4 _PointLightOrigins[MAX_POINT_LIGHTS];
+                float _PointLightCount;
                 float4 _AlertLightOrigins[MAX_ALERT_LIGHTS];
                 float4 _AlertLightDirections[MAX_ALERT_LIGHTS];
                 float _AlertLightShadowIndices[MAX_ALERT_LIGHTS];
@@ -174,8 +174,8 @@ Shader "Hidden/ProjetPFA/RobotVision"
                 half visibility = max(SpotLightReveal(positionWS, _RobotOriginRange, _RobotDirectionCone,
                     _LightShadowIndices.x), CharacterHalo(positionWS));
                 visibility = max(visibility, PointLightReveal(positionWS, _WaitingOriginRange));
-                [loop] for (int i = 0; i < (int)_DoorLightCount; i++)
-                    visibility = max(visibility, PointLightReveal(positionWS, _DoorLightOrigins[i]));
+                [loop] for (int i = 0; i < (int)_PointLightCount; i++)
+                    visibility = max(visibility, PointLightReveal(positionWS, _PointLightOrigins[i]));
                 // Le modèle de l'ennemi reste tributaire des autres sources de visibilité.
                 if (mask.g > 0.0h)
                     return half4(visibility.xxx, 1.0h);

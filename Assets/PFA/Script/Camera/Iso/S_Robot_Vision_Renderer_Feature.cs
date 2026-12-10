@@ -40,15 +40,15 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
 
     private sealed class VisibilityPass : ScriptableRenderPass
     {
-        private const int MaxDoorLights = 8; // Doit correspondre à MAX_DOOR_LIGHTS dans Robot_Vision.shader.
+        private const int MaxPointLights = 16; // Doit correspondre à MAX_POINT_LIGHTS dans Robot_Vision.shader.
         private const int MaxAlertLights = 8; // Doit correspondre à MAX_ALERT_LIGHTS dans Robot_Vision.shader.
 
         private static readonly int RobotOriginRange = Shader.PropertyToID("_RobotOriginRange");
         private static readonly int RobotDirectionCone = Shader.PropertyToID("_RobotDirectionCone");
         private static readonly int CharacterOriginRange = Shader.PropertyToID("_CharacterOriginRange");
         private static readonly int WaitingOriginRange = Shader.PropertyToID("_WaitingOriginRange");
-        private static readonly int DoorLightOrigins = Shader.PropertyToID("_DoorLightOrigins");
-        private static readonly int DoorLightCount = Shader.PropertyToID("_DoorLightCount");
+        private static readonly int PointLightOrigins = Shader.PropertyToID("_PointLightOrigins");
+        private static readonly int PointLightCount = Shader.PropertyToID("_PointLightCount");
         private static readonly int AlertLightOrigins = Shader.PropertyToID("_AlertLightOrigins");
         private static readonly int AlertLightDirections = Shader.PropertyToID("_AlertLightDirections");
         private static readonly int AlertLightShadowIndices = Shader.PropertyToID("_AlertLightShadowIndices");
@@ -69,8 +69,8 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
             public Vector4 characterOriginRange;
             public Vector4 lightShadowIndices;
             public Vector4 waitingOriginRange;
-            public readonly Vector4[] doorLightOrigins = new Vector4[MaxDoorLights];
-            public int doorLightCount;
+            public readonly Vector4[] pointLightOrigins = new Vector4[MaxPointLights];
+            public int pointLightCount;
             public readonly Light[] alertLights = new Light[MaxAlertLights];
             public readonly Vector4[] alertLightOrigins = new Vector4[MaxAlertLights];
             public readonly Vector4[] alertLightDirections = new Vector4[MaxAlertLights];
@@ -132,20 +132,9 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
             Light waiting = fieldOfView != null ? fieldOfView.WaitingLight : null;
             data.waitingOriginRange = EmitsLight(waiting)
                 ? WithW(waiting.transform.position, waiting.range) : Vector4.zero;
-            data.doorLightCount = 0;
-            if (vision.DoorLightRevealRange > 0f)
-            {
-                foreach (Light light in vision.DoorLights)
-                {
-                    if (!EmitsLight(light) || light.type != LightType.Point)
-                        continue;
-
-                    data.doorLightOrigins[data.doorLightCount++] = WithW(light.transform.position,
-                        Mathf.Min(light.range, vision.DoorLightRevealRange));
-                    if (data.doorLightCount == MaxDoorLights)
-                        break;
-                }
-            }
+            data.pointLightCount = 0;
+            CollectPointLights(Grenade.ActiveLights, float.PositiveInfinity, data);
+            CollectPointLights(vision.DoorLights, vision.DoorLightRevealRange, data);
             CollectAlertLights(vision.AlertLights, data);
             data.shadowVisibility = vision.ShadowVisibility;
             data.lightShadowIndices = new Vector4(-1f, -1f, 0f, 0f);
@@ -167,9 +156,9 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
                 block.SetVector(CharacterOriginRange, data.characterOriginRange);
                 block.SetVector(LightShadowIndices, data.lightShadowIndices);
                 block.SetVector(WaitingOriginRange, data.waitingOriginRange);
-                block.SetFloat(DoorLightCount, data.doorLightCount);
-                if (data.doorLightCount > 0)
-                    block.SetVectorArray(DoorLightOrigins, data.doorLightOrigins);
+                block.SetFloat(PointLightCount, data.pointLightCount);
+                if (data.pointLightCount > 0)
+                    block.SetVectorArray(PointLightOrigins, data.pointLightOrigins);
                 block.SetFloat(AlertLightCount, data.alertLightCount);
                 if (data.alertLightCount > 0)
                 {
@@ -230,6 +219,23 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
 
                 for (int submesh = 0; submesh < mesh.subMeshCount; submesh++)
                     cmd.DrawRenderer(renderer, material, submesh, shaderPass);
+            }
+        }
+
+        private static void CollectPointLights(IReadOnlyCollection<Light> lights, float revealRange, PassData data)
+        {
+            if (revealRange <= 0f)
+                return;
+
+            foreach (Light light in lights)
+            {
+                if (data.pointLightCount == MaxPointLights)
+                    break;
+                if (!EmitsLight(light) || light.type != LightType.Point)
+                    continue;
+
+                data.pointLightOrigins[data.pointLightCount++] = WithW(light.transform.position,
+                    Mathf.Min(light.range, revealRange));
             }
         }
 
