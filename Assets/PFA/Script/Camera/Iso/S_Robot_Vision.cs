@@ -13,15 +13,22 @@ public sealed class S_Robot_Vision : MonoBehaviour
     [Header("Visibilité dans le noir")]
     [SerializeField, Range(0f, 1f), Tooltip("Part de la couleur du décor conservée en dehors du faisceau et du halo.")]
     private float shadowVisibility;
+    [SerializeField] private Transform doorLightGroup;
+    [SerializeField] private Transform buttonDoorGroup;
+    [SerializeField, Min(0f), Tooltip("Rayon de visibilité autour des voyants de porte, limité à la portée de chaque lumière.")]
+    private float doorLightRevealRange = 2.5f;
     [Tooltip("Les Canvas et les modèles 3D de ces objets échappent au masque lorsqu'ils sont actifs.")]
     [SerializeField] private GameObject[] visibleInDarkness = System.Array.Empty<GameObject>();
 
     private readonly HashSet<Renderer> visibleRenderers = new HashSet<Renderer>();
+    private readonly List<Light> doorLights = new List<Light>();
     private WorldCanvasOverlay canvasOverlay;
 
     public S_Field_Of_View RobotFieldOfView => robotFieldOfView;
     public Light CharacterHalo => characterHalo;
     internal float ShadowVisibility => shadowVisibility;
+    internal IReadOnlyList<Light> DoorLights => doorLights;
+    internal float DoorLightRevealRange => doorLightRevealRange;
     internal IReadOnlyCollection<Renderer> VisibleRenderers => visibleRenderers;
 
     private void Awake()
@@ -35,6 +42,20 @@ public sealed class S_Robot_Vision : MonoBehaviour
 
     private void OnEnable()
     {
+        if (doorLightGroup != null)
+            doorLightGroup.GetComponentsInChildren(true, doorLights);
+
+        if (buttonDoorGroup != null)
+        {
+            foreach (S_Button_Door button in buttonDoorGroup.GetComponentsInChildren<S_Button_Door>(true))
+            {
+                if (button.IndicatorLight != null)
+                    doorLights.Add(button.IndicatorLight);
+                if (button.IndicatorRenderer != null)
+                    visibleRenderers.Add(button.IndicatorRenderer);
+            }
+        }
+
         var worldCanvases = new HashSet<Canvas>();
         foreach (GameObject selected in visibleInDarkness)
         {
@@ -63,5 +84,6 @@ public sealed class S_Robot_Vision : MonoBehaviour
         canvasOverlay?.Dispose();
         canvasOverlay = null;
         visibleRenderers.Clear();
+        doorLights.Clear();
     }
 }

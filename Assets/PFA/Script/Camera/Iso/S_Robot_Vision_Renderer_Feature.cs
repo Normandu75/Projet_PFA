@@ -40,10 +40,14 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
 
     private sealed class VisibilityPass : ScriptableRenderPass
     {
+        private const int MaxDoorLights = 8; // Doit correspondre à MAX_DOOR_LIGHTS dans Robot_Vision.shader.
+
         private static readonly int RobotOriginRange = Shader.PropertyToID("_RobotOriginRange");
         private static readonly int RobotDirectionCone = Shader.PropertyToID("_RobotDirectionCone");
         private static readonly int CharacterOriginRange = Shader.PropertyToID("_CharacterOriginRange");
         private static readonly int WaitingOriginRange = Shader.PropertyToID("_WaitingOriginRange");
+        private static readonly int DoorLightOrigins = Shader.PropertyToID("_DoorLightOrigins");
+        private static readonly int DoorLightCount = Shader.PropertyToID("_DoorLightCount");
         private static readonly int ShadowVisibility = Shader.PropertyToID("_ShadowVisibility");
         private static readonly int LightShadowIndices = Shader.PropertyToID("_LightShadowIndices");
         private static readonly int ExemptionMask = Shader.PropertyToID("_ExemptionMask");
@@ -60,6 +64,8 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
             public Vector4 characterOriginRange;
             public Vector4 lightShadowIndices;
             public Vector4 waitingOriginRange;
+            public readonly Vector4[] doorLightOrigins = new Vector4[MaxDoorLights];
+            public int doorLightCount;
             public float shadowVisibility;
             public TextureHandle exemptionMask;
         }
@@ -112,8 +118,22 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
 
             data.characterOriginRange = hasHalo ? WithW(halo.transform.position, halo.range) : Vector4.zero;
             Light waiting = fieldOfView != null ? fieldOfView.WaitingLight : null;
-            data.waitingOriginRange = EmitsLight(waiting) && waiting.intensity > 0f
+            data.waitingOriginRange = EmitsLight(waiting)
                 ? WithW(waiting.transform.position, waiting.range) : Vector4.zero;
+            data.doorLightCount = 0;
+            if (vision.DoorLightRevealRange > 0f)
+            {
+                foreach (Light light in vision.DoorLights)
+                {
+                    if (!EmitsLight(light) || light.type != LightType.Point)
+                        continue;
+
+                    data.doorLightOrigins[data.doorLightCount++] = WithW(light.transform.position,
+                        Mathf.Min(light.range, vision.DoorLightRevealRange));
+                    if (data.doorLightCount == MaxDoorLights)
+                        break;
+                }
+            }
             data.shadowVisibility = vision.ShadowVisibility;
             data.lightShadowIndices = new Vector4(-1f, -1f, 0f, 0f);
             data.exemptionMask = exemptionMask;
@@ -138,6 +158,9 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
                 block.SetVector(CharacterOriginRange, data.characterOriginRange);
                 block.SetVector(LightShadowIndices, data.lightShadowIndices);
                 block.SetVector(WaitingOriginRange, data.waitingOriginRange);
+                block.SetFloat(DoorLightCount, data.doorLightCount);
+                if (data.doorLightCount > 0)
+                    block.SetVectorArray(DoorLightOrigins, data.doorLightOrigins);
                 block.SetFloat(ShadowVisibility, data.shadowVisibility);
                 block.SetTexture(ExemptionMask, (Texture)data.exemptionMask);
                 context.cmd.DrawProcedural(Matrix4x4.identity, data.material, 0, MeshTopology.Triangles, 3, 1, block);

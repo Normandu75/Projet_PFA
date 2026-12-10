@@ -502,7 +502,7 @@ public class S_Camera_Controller : MonoBehaviour
     private bool CanSwitchCamera()
     {
         if (robotFollower != null && robotFollower.RequiresPickup)
-            return robotMode || !robotFollower.IsWaiting && !robotFollower.BatteryEmpty && !robotFollower.IsRecharging;
+            return robotMode || !robotFollower.BatteryEmpty;
 
         if (robotMovement == null || player == null)
             return true;
@@ -542,6 +542,8 @@ public class S_Camera_Controller : MonoBehaviour
         {
             if (returningToPlayer && robotFollower.RequiresPickup)
                 robotFollower.WaitForPickup(ventExit);
+            else if (robotMode && robotFollower.IsWaiting)
+                robotFollower.ResumeRobotControl();
             else
                 robotFollower.SetFollowing(!robotMode);
             if (returningToPlayer && robotCameraController != null)
