@@ -40,14 +40,20 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
 
     private sealed class VisibilityPass : ScriptableRenderPass
     {
-        private const int MaxDoorLights = 8; // Doit correspondre à MAX_DOOR_LIGHTS dans Robot_Vision.shader.
+        private const int MaxPointLights = 16; // Doit correspondre à MAX_POINT_LIGHTS dans Robot_Vision.shader.
+        private const int MaxAlertLights = 8; // Doit correspondre à MAX_ALERT_LIGHTS dans Robot_Vision.shader.
 
         private static readonly int RobotOriginRange = Shader.PropertyToID("_RobotOriginRange");
         private static readonly int RobotDirectionCone = Shader.PropertyToID("_RobotDirectionCone");
         private static readonly int CharacterOriginRange = Shader.PropertyToID("_CharacterOriginRange");
         private static readonly int WaitingOriginRange = Shader.PropertyToID("_WaitingOriginRange");
-        private static readonly int DoorLightOrigins = Shader.PropertyToID("_DoorLightOrigins");
-        private static readonly int DoorLightCount = Shader.PropertyToID("_DoorLightCount");
+        private static readonly int PointLightOrigins = Shader.PropertyToID("_PointLightOrigins");
+        private static readonly int PointLightShadowIndices = Shader.PropertyToID("_PointLightShadowIndices");
+        private static readonly int PointLightCount = Shader.PropertyToID("_PointLightCount");
+        private static readonly int AlertLightOrigins = Shader.PropertyToID("_AlertLightOrigins");
+        private static readonly int AlertLightDirections = Shader.PropertyToID("_AlertLightDirections");
+        private static readonly int AlertLightShadowIndices = Shader.PropertyToID("_AlertLightShadowIndices");
+        private static readonly int AlertLightCount = Shader.PropertyToID("_AlertLightCount");
         private static readonly int ShadowVisibility = Shader.PropertyToID("_ShadowVisibility");
         private static readonly int LightShadowIndices = Shader.PropertyToID("_LightShadowIndices");
         private static readonly int ExemptionMask = Shader.PropertyToID("_ExemptionMask");
@@ -64,8 +70,15 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
             public Vector4 characterOriginRange;
             public Vector4 lightShadowIndices;
             public Vector4 waitingOriginRange;
-            public readonly Vector4[] doorLightOrigins = new Vector4[MaxDoorLights];
-            public int doorLightCount;
+            public readonly Vector4[] pointLightOrigins = new Vector4[MaxPointLights];
+            public readonly Light[] pointLights = new Light[MaxPointLights];
+            public readonly float[] pointLightShadowIndices = new float[MaxPointLights];
+            public int pointLightCount;
+            public readonly Light[] alertLights = new Light[MaxAlertLights];
+            public readonly Vector4[] alertLightOrigins = new Vector4[MaxAlertLights];
+            public readonly Vector4[] alertLightDirections = new Vector4[MaxAlertLights];
+            public readonly float[] alertLightShadowIndices = new float[MaxAlertLights];
+            public int alertLightCount;
             public float shadowVisibility;
             public TextureHandle exemptionMask;
         }
@@ -74,6 +87,8 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
         {
             public Material material;
             public IReadOnlyCollection<Renderer> renderers;
+            public IReadOnlyCollection<Renderer> enemyRenderers;
+            public IReadOnlyCollection<Renderer> grenadeModels;
             public int cullingMask;
         }
 
@@ -99,8 +114,8 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
                 fieldOfView.viewRadius > 0f && EmitsLight(beam) && beam.type == LightType.Spot;
             Light halo = vision.CharacterHalo;
             bool hasHalo = EmitsLight(halo);
-            TextureHandle exemptionMask = RenderExemptionMask(renderGraph, cameraData.cameraTargetDescriptor,
-                resources.cameraDepthTexture, vision.VisibleRenderers, cameraData.camera.cullingMask);
+            TextureHandle exemptionMask = RenderVisibilityMask(renderGraph, cameraData.cameraTargetDescriptor,
+                resources.cameraDepthTexture, vision, cameraData.camera.cullingMask);
 
             using var builder = renderGraph.AddRasterRenderPass<PassData>("Robot vision", out var data, profilingSampler);
             data.material = material;
@@ -120,33 +135,19 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
             Light waiting = fieldOfView != null ? fieldOfView.WaitingLight : null;
             data.waitingOriginRange = EmitsLight(waiting)
                 ? WithW(waiting.transform.position, waiting.range) : Vector4.zero;
-            data.doorLightCount = 0;
-            if (vision.DoorLightRevealRange > 0f)
-            {
-                foreach (Light light in vision.DoorLights)
-                {
-                    if (!EmitsLight(light) || light.type != LightType.Point)
-                        continue;
-
-                    data.doorLightOrigins[data.doorLightCount++] = WithW(light.transform.position,
-                        Mathf.Min(light.range, vision.DoorLightRevealRange));
-                    if (data.doorLightCount == MaxDoorLights)
-                        break;
-                }
-            }
+            data.pointLightCount = 0;
+            CollectPointLights(Grenade.ActiveLights, float.PositiveInfinity, data);
+            CollectPointLights(vision.DoorLights, vision.DoorLightRevealRange, data);
+            CollectAlertLights(vision.AlertLights, data);
             data.shadowVisibility = vision.ShadowVisibility;
             data.lightShadowIndices = new Vector4(-1f, -1f, 0f, 0f);
             data.exemptionMask = exemptionMask;
             builder.UseTexture(exemptionMask, AccessFlags.Read);
             builder.UseTexture(resources.cameraDepthTexture, AccessFlags.Read);
 
-            if (resources.additionalShadowsTexture.IsValid())
-            {
-                data.lightShadowIndices = FindShadowIndices(frameData.Get<UniversalLightData>(),
-                    hasBeam ? beam : null, hasHalo ? halo : null);
-                if (data.lightShadowIndices.x >= 0f || data.lightShadowIndices.y >= 0f)
-                    builder.UseTexture(resources.additionalShadowsTexture, AccessFlags.Read);
-            }
+            if (resources.additionalShadowsTexture.IsValid() && FindShadowIndices(frameData.Get<UniversalLightData>(),
+                    hasBeam ? beam : null, hasHalo ? halo : null, data))
+                builder.UseTexture(resources.additionalShadowsTexture, AccessFlags.Read);
 
             // Le shader multiplie la couleur déjà rendue dans le tampon.
             builder.SetRenderAttachment(resources.activeColorTexture, 0, AccessFlags.ReadWrite);
@@ -158,54 +159,111 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
                 block.SetVector(CharacterOriginRange, data.characterOriginRange);
                 block.SetVector(LightShadowIndices, data.lightShadowIndices);
                 block.SetVector(WaitingOriginRange, data.waitingOriginRange);
-                block.SetFloat(DoorLightCount, data.doorLightCount);
-                if (data.doorLightCount > 0)
-                    block.SetVectorArray(DoorLightOrigins, data.doorLightOrigins);
+                block.SetFloat(PointLightCount, data.pointLightCount);
+                if (data.pointLightCount > 0)
+                {
+                    block.SetVectorArray(PointLightOrigins, data.pointLightOrigins);
+                    block.SetFloatArray(PointLightShadowIndices, data.pointLightShadowIndices);
+                }
+                block.SetFloat(AlertLightCount, data.alertLightCount);
+                if (data.alertLightCount > 0)
+                {
+                    block.SetVectorArray(AlertLightOrigins, data.alertLightOrigins);
+                    block.SetVectorArray(AlertLightDirections, data.alertLightDirections);
+                    block.SetFloatArray(AlertLightShadowIndices, data.alertLightShadowIndices);
+                }
                 block.SetFloat(ShadowVisibility, data.shadowVisibility);
                 block.SetTexture(ExemptionMask, (Texture)data.exemptionMask);
                 context.cmd.DrawProcedural(Matrix4x4.identity, data.material, 0, MeshTopology.Triangles, 3, 1, block);
             });
         }
 
-        private TextureHandle RenderExemptionMask(RenderGraph graph, RenderTextureDescriptor descriptor,
-            TextureHandle depth, IReadOnlyCollection<Renderer> renderers, int cullingMask)
+        private TextureHandle RenderVisibilityMask(RenderGraph graph, RenderTextureDescriptor descriptor,
+            TextureHandle depth, S_Robot_Vision vision, int cullingMask)
         {
-            if (renderers.Count == 0)
+            IReadOnlyCollection<Renderer> grenadeModels = Grenade.ActiveModels;
+            if (vision.VisibleRenderers.Count == 0 && vision.EnemyRenderers.Count == 0 && grenadeModels.Count == 0)
                 return descriptor.dimension == TextureDimension.Tex2DArray
                     ? graph.defaultResources.blackTextureArrayXR
                     : graph.defaultResources.blackTexture;
 
-            descriptor.graphicsFormat = GraphicsFormat.R8_UNorm;
+            descriptor.graphicsFormat = GraphicsFormat.R8G8_UNorm;
             descriptor.depthStencilFormat = GraphicsFormat.None;
             descriptor.msaaSamples = 1;
-            TextureHandle mask = UniversalRenderer.CreateRenderGraphTexture(graph, descriptor, "Vision - objets visibles", true);
-            using var builder = graph.AddRasterRenderPass<ExemptionPassData>("Vision - objets visibles", out var data);
+            TextureHandle mask = UniversalRenderer.CreateRenderGraphTexture(graph, descriptor, "Masque de visibilité", true);
+            using var builder = graph.AddRasterRenderPass<ExemptionPassData>("Masque de visibilité", out var data);
             data.material = material;
-            data.renderers = renderers;
+            data.renderers = vision.VisibleRenderers;
+            data.enemyRenderers = vision.EnemyRenderers;
+            data.grenadeModels = grenadeModels;
             data.cullingMask = cullingMask;
             builder.UseTexture(depth, AccessFlags.Read);
             builder.SetRenderAttachment(mask, 0, AccessFlags.Write);
             builder.SetRenderFunc(static (ExemptionPassData data, RasterGraphContext context) =>
             {
-                foreach (Renderer renderer in data.renderers)
-                {
-                    if (renderer == null || !renderer.enabled || renderer.forceRenderingOff ||
-                        !renderer.gameObject.activeInHierarchy || renderer.shadowCastingMode == ShadowCastingMode.ShadowsOnly ||
-                        (data.cullingMask & (1 << renderer.gameObject.layer)) == 0)
-                    {
-                        continue;
-                    }
-
-                    Mesh mesh = renderer is SkinnedMeshRenderer skinned
-                        ? skinned.sharedMesh : renderer.GetComponent<MeshFilter>()?.sharedMesh;
-                    if (mesh == null)
-                        continue;
-
-                    for (int submesh = 0; submesh < mesh.subMeshCount; submesh++)
-                        context.cmd.DrawRenderer(renderer, data.material, submesh, 1);
-                }
+                DrawMask(context.cmd, data.material, data.renderers, 1, data.cullingMask);
+                DrawMask(context.cmd, data.material, data.grenadeModels, 1, data.cullingMask);
+                DrawMask(context.cmd, data.material, data.enemyRenderers, 2, data.cullingMask);
             });
             return mask;
+        }
+
+        private static void DrawMask(RasterCommandBuffer cmd, Material material,
+            IReadOnlyCollection<Renderer> renderers, int shaderPass, int cullingMask)
+        {
+            foreach (Renderer renderer in renderers)
+            {
+                if (renderer == null || !renderer.enabled || renderer.forceRenderingOff ||
+                    !renderer.gameObject.activeInHierarchy || renderer.shadowCastingMode == ShadowCastingMode.ShadowsOnly ||
+                    (cullingMask & (1 << renderer.gameObject.layer)) == 0)
+                    continue;
+
+                Mesh mesh = renderer is SkinnedMeshRenderer skinned
+                    ? skinned.sharedMesh : renderer.GetComponent<MeshFilter>()?.sharedMesh;
+                if (mesh == null)
+                    continue;
+
+                for (int submesh = 0; submesh < mesh.subMeshCount; submesh++)
+                    cmd.DrawRenderer(renderer, material, submesh, shaderPass);
+            }
+        }
+
+        private static void CollectPointLights(IReadOnlyCollection<Light> lights, float revealRange, PassData data)
+        {
+            if (revealRange <= 0f)
+                return;
+
+            foreach (Light light in lights)
+            {
+                if (data.pointLightCount == MaxPointLights)
+                    break;
+                if (!EmitsLight(light) || light.type != LightType.Point)
+                    continue;
+
+                int index = data.pointLightCount++;
+                data.pointLights[index] = light;
+                data.pointLightOrigins[index] = WithW(light.transform.position, Mathf.Min(light.range, revealRange));
+                data.pointLightShadowIndices[index] = -1f;
+            }
+        }
+
+        private static void CollectAlertLights(IReadOnlyList<Light> lights, PassData data)
+        {
+            data.alertLightCount = 0;
+            foreach (Light light in lights)
+            {
+                if (!EmitsLight(light) || (light.type != LightType.Spot && light.type != LightType.Point))
+                    continue;
+
+                int index = data.alertLightCount++;
+                data.alertLights[index] = light;
+                data.alertLightOrigins[index] = WithW(light.transform.position, light.range);
+                float cone = light.type == LightType.Spot ? Mathf.Cos(light.spotAngle * 0.5f * Mathf.Deg2Rad) : -1f;
+                data.alertLightDirections[index] = WithW(light.transform.forward, cone);
+                data.alertLightShadowIndices[index] = -1f;
+                if (data.alertLightCount == MaxAlertLights)
+                    break;
+            }
         }
 
         private static bool EmitsLight(Light light) =>
@@ -214,11 +272,11 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
         private static Vector4 WithW(Vector3 vector, float w) =>
             new Vector4(vector.x, vector.y, vector.z, w);
 
-        private static Vector4 FindShadowIndices(UniversalLightData lights, Light beam, Light halo)
+        private static bool FindShadowIndices(UniversalLightData lights, Light beam, Light halo, PassData data)
         {
             // Les deux renderers du projet sont Forward. L'atlas URP utilise l'ordre des lumières
             // visibles en excluant la lumière principale, y compris les lumières sans ombres.
-            Vector4 indices = new Vector4(-1f, -1f, 0f, 0f);
+            bool usesAtlas = false;
             int additionalIndex = 0;
             for (int i = 0; i < lights.visibleLights.Length && additionalIndex < lights.additionalLightsCount; i++)
             {
@@ -229,15 +287,37 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
                 if (light != null && light.shadows != LightShadows.None)
                 {
                     if (light == beam)
-                        indices.x = additionalIndex;
+                    {
+                        data.lightShadowIndices.x = additionalIndex;
+                        usesAtlas = true;
+                    }
                     if (light == halo)
-                        indices.y = additionalIndex;
+                    {
+                        data.lightShadowIndices.y = additionalIndex;
+                        usesAtlas = true;
+                    }
+                    for (int j = 0; j < data.pointLightCount; j++)
+                    {
+                        if (data.pointLights[j] != light)
+                            continue;
+
+                        data.pointLightShadowIndices[j] = additionalIndex;
+                        usesAtlas = true;
+                    }
+                    for (int j = 0; j < data.alertLightCount; j++)
+                    {
+                        if (data.alertLights[j] != light)
+                            continue;
+
+                        data.alertLightShadowIndices[j] = additionalIndex;
+                        usesAtlas = true;
+                    }
                 }
 
                 additionalIndex++;
             }
 
-            return indices;
+            return usesAtlas;
         }
     }
 }

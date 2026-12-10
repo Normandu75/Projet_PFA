@@ -499,6 +499,7 @@ MonoBehaviour:
   shadowVisibility: 0
   doorLightGroup: {fileID: 1066310301}
   buttonDoorGroup: {fileID: 861438822}
+  enemyGroup: {fileID: 1655946863}
   doorLightRevealRange: 2.5
   visibleInDarkness:
   - {fileID: 1036628172}
@@ -21747,6 +21748,10 @@ PrefabInstance:
       value: 112
       objectReference: {fileID: 0}
     - target: {fileID: 1806361909611652060, guid: 40d9d53b2d7e7224f8d8a592236b100b, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 307913193554241979, guid: 40d9d53b2d7e7224f8d8a592236b100b, type: 3}
       propertyPath: m_Enabled
       value: 0
       objectReference: {fileID: 0}

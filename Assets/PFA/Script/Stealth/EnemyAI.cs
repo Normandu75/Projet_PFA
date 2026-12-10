@@ -80,6 +80,7 @@ public class EnemyAI : MonoBehaviour
     [Header("Lecture seule")]
     [SerializeField] private EnemyState currentStateReadOnly;
     [SerializeField] private Light detectionLight;
+    internal Light DetectionLight => detectionLight;
 
     // =====================================================================
     // BARRE D'ATTAQUE
