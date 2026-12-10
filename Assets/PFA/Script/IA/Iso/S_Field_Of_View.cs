@@ -30,7 +30,7 @@ public class S_Field_Of_View : MonoBehaviour
     public float BeamAngle => viewOrigin != null && flashlightAngle > 0f
         ? Mathf.Clamp(flashlightAngle, 1f, 179f) : ViewAngle;
     public bool IsEmitting => isActiveAndEnabled && isActive && !flashlightSuppressed && viewRadius > 0f && BeamAngle > 0f &&
-        (flashlightLight == null || flashlightLight.isActiveAndEnabled);
+        (flashlightLight == null || (flashlightLight.isActiveAndEnabled && flashlightLight.intensity > 0f));
 
     public Vector3 ViewDirection =>
         viewDirection != null
@@ -155,12 +155,8 @@ public class S_Field_Of_View : MonoBehaviour
         float coneDot = Mathf.Cos(BeamAngle * 0.5f * Mathf.Deg2Rad);
         foreach (Collider target in targetsInRange)
         {
-            Bounds bounds = target.bounds;
-            if (!IsPointLit(bounds.center, origin, coneDot) &&
-                !IsPointLit(bounds.center + Vector3.up * (bounds.extents.y * 0.75f), origin, coneDot))
-            {
+            if (!IsTargetLit(target, origin, coneDot))
                 continue;
-            }
 
             if (!visibleTargets.Contains(target.transform))
                 visibleTargets.Add(target.transform);
@@ -186,6 +182,32 @@ public class S_Field_Of_View : MonoBehaviour
         _visibleEnemies.UnionWith(_illuminatedEnemies);
     }
 
+    internal bool IsIlluminating(EnemyAI enemy, Collider[] targets)
+    {
+        if (!IsEmitting || !_visibleEnemies.Contains(enemy))
+            return false;
+
+        Vector3 origin = ViewOrigin;
+        float coneDot = Mathf.Cos(BeamAngle * 0.5f * Mathf.Deg2Rad);
+        foreach (Collider target in targets)
+        {
+            if (IsTargetLit(target, origin, coneDot))
+                return true;
+        }
+        return false;
+    }
+
+    private bool IsTargetLit(Collider target, Vector3 origin, float coneDot)
+    {
+        if (target == null || !target.enabled || !target.gameObject.activeInHierarchy ||
+            (targetMask.value & (1 << target.gameObject.layer)) == 0)
+            return false;
+
+        Bounds bounds = target.bounds;
+        return IsPointLit(bounds.center, origin, coneDot) ||
+            IsPointLit(bounds.center + Vector3.up * (bounds.extents.y * 0.75f), origin, coneDot);
+    }
+
     private bool IsPointLit(Vector3 point, Vector3 origin, float coneDot)
     {
         Vector3 offset = point - origin;
@@ -197,7 +219,7 @@ public class S_Field_Of_View : MonoBehaviour
 
         Vector3 direction = offset / distance;
         return Vector3.Dot(ViewDirection, direction) >= coneDot &&
-            !Physics.Raycast(origin, direction, distance, obstacleMask, QueryTriggerInteraction.Ignore);
+            !S_Physics_Extension.IsSightBlocked(origin, point, obstacleMask);
     }
 
     private void ClearDetectedEnemies()

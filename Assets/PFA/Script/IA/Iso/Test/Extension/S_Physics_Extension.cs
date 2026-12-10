@@ -4,6 +4,19 @@ public static class S_Physics_Extension
 {
     static readonly RaycastHit[] arcHits = new RaycastHit[32];
 
+    internal static bool IsSightBlocked(Vector3 origin, Vector3 target, LayerMask obstacles)
+    {
+        Vector3 offset = target - origin;
+        float distance = offset.magnitude;
+        if (distance < 0.001f)
+            return false;
+
+        Vector3 direction = offset / distance;
+        // Le trajet inverse détecte également les maillages dont seule l'autre face répond au raycast.
+        return Physics.Raycast(origin, direction, distance, obstacles, QueryTriggerInteraction.Ignore) ||
+            Physics.Raycast(target, -direction, distance, obstacles, QueryTriggerInteraction.Ignore);
+    }
+
     static public bool ArcCast(
         Vector3 center,
         Quaternion rotation,

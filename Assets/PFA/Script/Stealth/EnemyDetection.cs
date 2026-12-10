@@ -6,7 +6,7 @@ public class EnemyDetection : MonoBehaviour
     [SerializeField] private Transform eyePoint;
     [SerializeField] private float viewAngle = 70f;
     [SerializeField] private float viewDistance = 12f;
-    [SerializeField] private LayerMask obstacleMask;
+    [SerializeField, Tooltip("Layers des colliders qui bloquent la ligne de vue.")] private LayerMask obstacleMask;
 
     private Transform player;
 
@@ -49,12 +49,8 @@ public class EnemyDetection : MonoBehaviour
             Vector3.Angle(transform.forward, direction) <= viewAngle * 0.5f;
     }
 
-    public bool HasLineOfSight(Vector3 point)
-    {
-        Vector3 direction = point - EyePosition;
-        return !Physics.Raycast(EyePosition, direction, direction.magnitude,
-            obstacleMask, QueryTriggerInteraction.Ignore);
-    }
+    public bool HasLineOfSight(Vector3 point) =>
+        !S_Physics_Extension.IsSightBlocked(EyePosition, point, obstacleMask);
 
     public Vector3 GetPlayerSightPoint(Transform target)
     {
