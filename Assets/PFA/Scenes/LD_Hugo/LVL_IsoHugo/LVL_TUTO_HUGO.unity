@@ -499,6 +499,7 @@ MonoBehaviour:
   shadowVisibility: 0.18
   doorLightGroup: {fileID: 1066310301}
   buttonDoorGroup: {fileID: 861438822}
+  enemyGroup: {fileID: 1655946863}
   doorLightRevealRange: 2.5
   visibleInDarkness:
   - {fileID: 1036628172}
