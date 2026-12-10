@@ -25,15 +25,18 @@ public class Grenade : MonoBehaviour
     {
         models = GetComponentsInChildren<MeshRenderer>(true);
         lights = GetComponentsInChildren<Light>(true);
-        if (models.Length == 0)
+        if (!TryGetComponent(out MeshFilter body) || body.sharedMesh == null)
             return;
 
-        Bounds bounds = models[0].bounds;
-        for (int i = 1; i < models.Length; i++)
-            bounds.Encapsulate(models[i].bounds);
-
-        // Le diamètre du halo vaut deux fois la largeur du modèle à son échelle de jeu.
-        float width = Mathf.Max(bounds.size.x, bounds.size.z);
+        // Mesure uniquement le corps de l'enfant Grenade, à son échelle de jeu.
+        Vector3 size = Vector3.Scale(body.sharedMesh.bounds.size, transform.lossyScale);
+        float width = Mathf.Max(Mathf.Abs(size.x), Mathf.Abs(size.z));
+        if (TryGetComponent(out SphereCollider bodyCollider))
+        {
+            Vector3 scale = transform.lossyScale;
+            float colliderWidth = 2f * bodyCollider.radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.z));
+            width = Mathf.Min(width, colliderWidth);
+        }
         if (width <= 0f)
             return;
 
