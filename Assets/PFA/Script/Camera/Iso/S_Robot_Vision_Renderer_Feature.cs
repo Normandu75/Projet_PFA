@@ -48,6 +48,7 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
         private static readonly int CharacterOriginRange = Shader.PropertyToID("_CharacterOriginRange");
         private static readonly int WaitingOriginRange = Shader.PropertyToID("_WaitingOriginRange");
         private static readonly int PointLightOrigins = Shader.PropertyToID("_PointLightOrigins");
+        private static readonly int PointLightShadowIndices = Shader.PropertyToID("_PointLightShadowIndices");
         private static readonly int PointLightCount = Shader.PropertyToID("_PointLightCount");
         private static readonly int AlertLightOrigins = Shader.PropertyToID("_AlertLightOrigins");
         private static readonly int AlertLightDirections = Shader.PropertyToID("_AlertLightDirections");
@@ -70,6 +71,8 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
             public Vector4 lightShadowIndices;
             public Vector4 waitingOriginRange;
             public readonly Vector4[] pointLightOrigins = new Vector4[MaxPointLights];
+            public readonly Light[] pointLights = new Light[MaxPointLights];
+            public readonly float[] pointLightShadowIndices = new float[MaxPointLights];
             public int pointLightCount;
             public readonly Light[] alertLights = new Light[MaxAlertLights];
             public readonly Vector4[] alertLightOrigins = new Vector4[MaxAlertLights];
@@ -158,7 +161,10 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
                 block.SetVector(WaitingOriginRange, data.waitingOriginRange);
                 block.SetFloat(PointLightCount, data.pointLightCount);
                 if (data.pointLightCount > 0)
+                {
                     block.SetVectorArray(PointLightOrigins, data.pointLightOrigins);
+                    block.SetFloatArray(PointLightShadowIndices, data.pointLightShadowIndices);
+                }
                 block.SetFloat(AlertLightCount, data.alertLightCount);
                 if (data.alertLightCount > 0)
                 {
@@ -234,8 +240,10 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
                 if (!EmitsLight(light) || light.type != LightType.Point)
                     continue;
 
-                data.pointLightOrigins[data.pointLightCount++] = WithW(light.transform.position,
-                    Mathf.Min(light.range, revealRange));
+                int index = data.pointLightCount++;
+                data.pointLights[index] = light;
+                data.pointLightOrigins[index] = WithW(light.transform.position, Mathf.Min(light.range, revealRange));
+                data.pointLightShadowIndices[index] = -1f;
             }
         }
 
@@ -286,6 +294,14 @@ public sealed class S_Robot_Vision_Renderer_Feature : ScriptableRendererFeature
                     if (light == halo)
                     {
                         data.lightShadowIndices.y = additionalIndex;
+                        usesAtlas = true;
+                    }
+                    for (int j = 0; j < data.pointLightCount; j++)
+                    {
+                        if (data.pointLights[j] != light)
+                            continue;
+
+                        data.pointLightShadowIndices[j] = additionalIndex;
                         usesAtlas = true;
                     }
                     for (int j = 0; j < data.alertLightCount; j++)

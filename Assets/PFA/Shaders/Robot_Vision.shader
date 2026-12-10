@@ -71,6 +71,7 @@ Shader "Hidden/ProjetPFA/RobotVision"
                 float4 _LightShadowIndices;
                 float4 _WaitingOriginRange;
                 float4 _PointLightOrigins[MAX_POINT_LIGHTS];
+                float _PointLightShadowIndices[MAX_POINT_LIGHTS];
                 float _PointLightCount;
                 float4 _AlertLightOrigins[MAX_ALERT_LIGHTS];
                 float4 _AlertLightDirections[MAX_ALERT_LIGHTS];
@@ -111,27 +112,17 @@ Shader "Hidden/ProjetPFA/RobotVision"
                 return angularFade * rangeFade * LightVisibility(shadowIndex, positionWS, -direction);
             }
 
-            half CharacterHalo(float3 positionWS)
+            half PointLightReveal(float3 positionWS, float4 originRange, float shadowIndex)
             {
-                float3 towardLight = _CharacterOriginRange.xyz - positionWS;
-                float range = _CharacterOriginRange.w;
+                float range = originRange.w;
+                float3 towardLight = originRange.xyz - positionWS;
                 float distanceToLight = length(towardLight);
                 if (distanceToLight >= range)
                     return 0.0h;
 
                 float rangeFade = 1.0 - smoothstep(range * 0.65, range, distanceToLight);
-                return rangeFade * LightVisibility(
-                    _LightShadowIndices.y, positionWS, towardLight / max(distanceToLight, 0.0001));
-            }
-
-            half PointLightReveal(float3 positionWS, float4 originRange)
-            {
-                float range = originRange.w;
-                float distanceToLight = distance(positionWS, originRange.xyz);
-                if (distanceToLight >= range)
-                    return 0.0h;
-
-                return 1.0h - smoothstep(range * 0.65, range, distanceToLight);
+                return rangeFade * LightVisibility(shadowIndex, positionWS,
+                    towardLight / max(distanceToLight, 0.0001));
             }
 
             half AlertLightReveal(float3 positionWS, int index)
@@ -142,13 +133,7 @@ Shader "Hidden/ProjetPFA/RobotVision"
                 if (directionCone.w >= 0.0)
                     return SpotLightReveal(positionWS, originRange, directionCone, shadowIndex);
 
-                half reveal = PointLightReveal(positionWS, originRange);
-                if (reveal <= 0.0h)
-                    return 0.0h;
-
-                float3 towardLight = originRange.xyz - positionWS;
-                towardLight /= max(length(towardLight), 0.0001);
-                return reveal * LightVisibility(shadowIndex, positionWS, towardLight);
+                return PointLightReveal(positionWS, originRange, shadowIndex);
             }
 
             half4 Fragment(Varyings input) : SV_Target
@@ -172,10 +157,11 @@ Shader "Hidden/ProjetPFA/RobotVision"
 
                 float3 positionWS = ComputeWorldSpacePosition(uv, depth, UNITY_MATRIX_I_VP);
                 half visibility = max(SpotLightReveal(positionWS, _RobotOriginRange, _RobotDirectionCone,
-                    _LightShadowIndices.x), CharacterHalo(positionWS));
-                visibility = max(visibility, PointLightReveal(positionWS, _WaitingOriginRange));
+                    _LightShadowIndices.x), PointLightReveal(positionWS, _CharacterOriginRange, _LightShadowIndices.y));
+                visibility = max(visibility, PointLightReveal(positionWS, _WaitingOriginRange, -1.0));
                 [loop] for (int i = 0; i < (int)_PointLightCount; i++)
-                    visibility = max(visibility, PointLightReveal(positionWS, _PointLightOrigins[i]));
+                    visibility = max(visibility, PointLightReveal(positionWS, _PointLightOrigins[i],
+                        _PointLightShadowIndices[i]));
                 // Le modèle de l'ennemi reste tributaire des autres sources de visibilité.
                 if (mask.g > 0.0h)
                     return half4(visibility.xxx, 1.0h);
