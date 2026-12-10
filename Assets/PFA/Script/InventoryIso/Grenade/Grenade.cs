@@ -25,6 +25,23 @@ public class Grenade : MonoBehaviour
     {
         models = GetComponentsInChildren<MeshRenderer>(true);
         lights = GetComponentsInChildren<Light>(true);
+        if (models.Length == 0)
+            return;
+
+        Bounds bounds = models[0].bounds;
+        for (int i = 1; i < models.Length; i++)
+            bounds.Encapsulate(models[i].bounds);
+
+        // Le diamètre du halo vaut deux fois la largeur du modèle à son échelle de jeu.
+        float width = Mathf.Max(bounds.size.x, bounds.size.z);
+        if (width <= 0f)
+            return;
+
+        foreach (Light light in lights)
+        {
+            if (light.type == LightType.Point)
+                light.range = width;
+        }
     }
 
     private void OnEnable()
