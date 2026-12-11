@@ -12,6 +12,8 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
     private const float PickupDuration = 0.68f;
     private const float HitDuration = 0.42f;
     private const float MaxLookYaw = 52f;
+    private const float BlockedPushPoseTime = 0.25f;
+    private const float MinPushProgress = 0.08f;
 
     private static readonly HumanBodyBones[] PosedBones =
     {
@@ -42,6 +44,7 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
     private float locomotionWeight;
     private float sprintWeight;
     private float pushWeight;
+    private float blockedPushTime;
     private float headTurn;
     private float headTurnVelocity;
     private float torsoTurn;
@@ -139,7 +142,11 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
         float clone = inLocker ? 0f : Gesture(cloneTime, CloneGestureDuration, 0.24f, 0.44f) * (1f - robot);
         float hit = Gesture(hitTime, HitDuration, 0.065f, 0.095f);
         S_Pushable_Crate crate = movement.PushedCrate;
-        bool pushing = crate != null && lookingAhead;
+        bool tryingToPush = crate != null && lookingAhead;
+        blockedPushTime = tryingToPush && movement.PlanarSpeed < MinPushProgress
+            ? Mathf.Min(blockedPushTime + dt, BlockedPushPoseTime)
+            : 0f;
+        bool pushing = tryingToPush && blockedPushTime < BlockedPushPoseTime;
         pushWeight = Mathf.Lerp(pushWeight, pushing ? 1f : 0f, blend);
         float push = pushWeight * (1f - Mathf.Max(Mathf.Max(pickup, clone), Mathf.Max(aim, hit))) * (1f - robot);
         float sprint = Mathf.InverseLerp(movement.walkSpeed, movement.runSpeed, movement.PlanarSpeed);

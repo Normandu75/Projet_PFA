@@ -368,7 +368,7 @@ public class S_Character_Controller : MonoBehaviour
             float requestedSpeed = Mathf.MoveTowards(PlanarSpeed, targetSpeed, rate * dt);
             PushedCrate = FindPushableCrate(heading, out pushSurfaceNormal);
             if (PushedCrate != null)
-                requestedSpeed = PushedCrate.Push(heading);
+                requestedSpeed = Mathf.Min(targetSpeed, PushedCrate.Push(heading));
             planarVelocity = heading * requestedSpeed;
             TurnTowardsMovement(direction, dt);
         }
