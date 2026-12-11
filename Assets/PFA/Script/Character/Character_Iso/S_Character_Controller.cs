@@ -11,6 +11,7 @@ public class S_Character_Controller : MonoBehaviour
     private const float NewTurnAngle = 35f;
     private const float CrateContactDistance = 0.07f;
     private const float MinPushAlignment = 0.25f;
+    private const float CrateProbeGroundClearance = 0.12f;
 
     [System.Serializable]
     public class LayerDetectionEntry
@@ -88,6 +89,8 @@ public class S_Character_Controller : MonoBehaviour
     private Vector3 crateContactNormal;
     private double crateContactTime = double.NegativeInfinity;
     private Vector3 pushSurfaceNormal;
+    private BoxCollider bodyBox;
+    private readonly RaycastHit[] crateProbeHits = new RaycastHit[12];
 
     public bool UsesProceduralAnimation =>
         proceduralAnimation != null && proceduralAnimation.isActiveAndEnabled;
@@ -130,6 +133,7 @@ public class S_Character_Controller : MonoBehaviour
         }
 
         rigidBody = GetComponent<Rigidbody>();
+        bodyBox = GetComponent<BoxCollider>();
         // Certaines scènes ont encore un override qui bloque la chute vers le sol.
         rigidBody.constraints &= ~RigidbodyConstraints.FreezePositionY;
         cam = Camera.main;
@@ -390,7 +394,7 @@ public class S_Character_Controller : MonoBehaviour
         surfaceNormal = Vector3.zero;
         // Le sweep anticipe le premier contact. Les contacts physiques prennent le relais
         // si la caisse et le joueur se touchent déjà.
-        if (rigidBody.SweepTest(heading, out RaycastHit hit, CrateContactDistance, QueryTriggerInteraction.Ignore) &&
+        if (TryGetPushHit(heading, out RaycastHit hit) &&
             hit.rigidbody != null && hit.rigidbody.TryGetComponent(out S_Pushable_Crate hitCrate) &&
             hitCrate.isActiveAndEnabled && Vector3.Dot(heading, -hit.normal) > MinPushAlignment)
         {
@@ -407,6 +411,51 @@ public class S_Character_Controller : MonoBehaviour
         }
 
         return null;
+    }
+
+    private bool TryGetPushHit(Vector3 heading, out RaycastHit nearest)
+    {
+        if (bodyBox == null || !bodyBox.enabled || bodyBox.isTrigger)
+            return rigidBody.SweepTest(heading, out nearest, CrateContactDistance, QueryTriggerInteraction.Ignore);
+
+        Vector3 scale = bodyBox.transform.lossyScale;
+        Vector3 halfSize = Vector3.Scale(bodyBox.size,
+            new Vector3(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z))) * 0.5f;
+        // Garde le gabarit horizontal du corps et relève le bas de la sonde au-dessus du pied.
+        float lift = Mathf.Min(CrateProbeGroundClearance * 0.5f, halfSize.y * 0.5f);
+        halfSize.y -= lift;
+        Quaternion rotation = rigidBody.rotation;
+        Vector3 center = rigidBody.position + rotation * Vector3.Scale(bodyBox.center, scale)
+            + rotation * Vector3.up * lift;
+
+        RaycastHit[] hits = crateProbeHits;
+        int count = Physics.BoxCastNonAlloc(center, halfSize, heading, hits, rotation,
+            CrateContactDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        if (count == hits.Length)
+        {
+            hits = Physics.BoxCastAll(center, halfSize, heading, rotation,
+                CrateContactDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            count = hits.Length;
+        }
+
+        nearest = default;
+        float nearestDistance = float.PositiveInfinity;
+        for (int i = 0; i < count; i++)
+        {
+            RaycastHit hit = hits[i];
+            if (hit.distance >= nearestDistance || hit.rigidbody == rigidBody ||
+                hit.collider.transform.IsChildOf(transform) || Physics.GetIgnoreLayerCollision(gameObject.layer,
+                    hit.collider.gameObject.layer) || Physics.GetIgnoreCollision(bodyBox, hit.collider) ||
+                Mathf.Abs(hit.normal.y) > 0.65f)
+            {
+                continue;
+            }
+
+            nearest = hit;
+            nearestDistance = hit.distance;
+        }
+
+        return nearest.collider != null;
     }
 
     private void OnCollisionEnter(Collision collision) => RememberCrateContact(collision);
@@ -427,6 +476,8 @@ public class S_Character_Controller : MonoBehaviour
         for (int i = 0; i < collision.contactCount; i++)
         {
             Vector3 normal = collision.GetContact(i).normal;
+            if (Mathf.Abs(normal.y) > 0.65f)
+                continue;
             float alignment = Vector3.Dot(heading, -normal);
             if (alignment <= bestAlignment)
                 continue;
