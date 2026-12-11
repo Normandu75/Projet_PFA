@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 [RequireComponent(typeof(Rigidbody))]
@@ -14,6 +15,14 @@ public class S_Robot_Follow_Player : MonoBehaviour
     [SerializeField, Min(0.01f)] private float yawSmoothTime = 0.12f;
     [SerializeField, Tooltip("Décalage horizontal dans le repère de la caméra isométrique. Une valeur positive décale le robot vers la droite.")]
     private float cameraSideOffset;
+
+    [Header("Obstacles du suivi")]
+    [SerializeField, Tooltip("Sans sélection, utilise les layers Default, Object, Ground et Wall.")]
+    private LayerMask followObstacleLayers;
+    [SerializeField, Min(0.05f), Tooltip("Rayon du robot utilisé pour garder ses pattes à distance des obstacles.")]
+    private float followObstacleRadius = 0.27f;
+    [SerializeField, Min(0.1f), Tooltip("Vitesse maximale du robot lorsqu'il rejoint sa position de suivi.")]
+    private float followCatchUpSpeed = 6f;
 
     [Header("Récupération du Robot Ally")]
     [SerializeField] private bool requirePickup;
@@ -32,9 +41,15 @@ public class S_Robot_Follow_Player : MonoBehaviour
     private Canvas worldEnergyCanvas;
     [SerializeField, Tooltip("Décalage en mètres par rapport au robot, selon les axes du monde.")]
     private Vector3 worldEnergyOffset = new Vector3(0f, 0.9f, 0f);
+    [SerializeField, Min(0.001f), Tooltip("Échelle du Canvas créé à partir du prefab partagé.")]
+    private float worldEnergyScale = 0.006f;
     [SerializeField, Min(0f), Tooltip("Temps d'affichage en secondes après la récupération du robot.")]
     private float pickupDisplayDuration = 1.5f;
 
+    private Scrollbar spawnedScreenBar;
+    private Canvas spawnedWorldCanvas;
+    private WorldCanvasOverlay energyOverlay;
+    private bool legacyScreenBarAnchored;
     private const float RechargeDuration = 1f;
     private const float RechargeDisplayTime = 0.6f;
     private float chargeStart;
@@ -59,8 +74,12 @@ public class S_Robot_Follow_Player : MonoBehaviour
     public bool RequiresPickup => requirePickup;
     public bool IsWaiting => waiting;
     public bool BatteryEmpty => requirePickup && energy <= 0f;
-    internal bool HasScreenEnergyBar => requirePickup && energyBar != null;
+    internal bool HasScreenEnergyBar => requirePickup ? energyBar != null : legacyScreenBarAnchored;
 
+    private const float FollowClearance = 0.03f;
+    private const float FollowRetreatHold = 0.12f;
+    private readonly RaycastHit[] followCastHits = new RaycastHit[16];
+    private readonly Collider[] followOverlaps = new Collider[16];
     private readonly List<Collider> companionColliders = new List<Collider>();
     private Rigidbody body;
     private Collider[] robotColliders;
@@ -74,7 +93,7 @@ public class S_Robot_Follow_Player : MonoBehaviour
     private bool attached;
     private RigidbodyInterpolation controlledInterpolation;
     private CollisionDetectionMode controlledCollisionMode;
-    private Vector3 previousPosition;
+    private float retreatUntil;
     private float followYaw;
     private float currentYaw;
     private float yawVelocity;
@@ -88,6 +107,8 @@ public class S_Robot_Follow_Player : MonoBehaviour
         body = GetComponent<Rigidbody>();
         robotColliders = GetComponentsInChildren<Collider>(true);
         robotMovement = GetComponent<S_Procedural_Robot_Movement>();
+        if (followObstacleLayers.value == 0)
+            followObstacleLayers = LayerMask.GetMask("Default", "Object", "Ground", "Wall");
 
         // Les scènes existantes peuvent encore contenir l'agent de navigation.
         if (TryGetComponent(out NavMeshAgent agent))
@@ -108,7 +129,7 @@ public class S_Robot_Follow_Player : MonoBehaviour
 
         UpdateEnergyBar();
         if (IsFollowing)
-            AttachToPlayer();
+            AttachToPlayer(placeAtFollowSlot: true);
     }
 
     private void OnEnable()
@@ -124,6 +145,15 @@ public class S_Robot_Follow_Player : MonoBehaviour
 
         SetEnergyBar(energyBar, false, 0f);
         SetEnergyBar(worldEnergyBar, false, 0f);
+    }
+
+    private void OnDestroy()
+    {
+        energyOverlay?.Dispose();
+        if (spawnedWorldCanvas != null)
+            Destroy(spawnedWorldCanvas.gameObject);
+        if (spawnedScreenBar != null)
+            Destroy(spawnedScreenBar.gameObject);
     }
 
     public void DrainBattery(float deltaTime)
@@ -291,6 +321,62 @@ public class S_Robot_Follow_Player : MonoBehaviour
         return true;
     }
 
+    internal void ConfigureEnergyBars(Slider healthBar, Canvas canvasPrefab)
+    {
+        if (!requirePickup)
+        {
+            if (healthBar != null && TryGetComponent(out S_Energy_Ally legacyBattery) && legacyBattery.isActiveAndEnabled &&
+                legacyBattery.energyUI != null && legacyBattery.energyUI.TryGetComponent(out Scrollbar legacyBar))
+            {
+                PlaceEnergyBarUnderHealth(legacyBar, healthBar);
+                legacyScreenBarAnchored = true;
+            }
+            return;
+        }
+
+        if (energyBar == null && healthBar != null && canvasPrefab != null)
+        {
+            Scrollbar template = canvasPrefab.GetComponentInChildren<Scrollbar>(true);
+            if (template != null)
+                energyBar = spawnedScreenBar = Instantiate(template, healthBar.transform, false);
+        }
+
+        if (energyBar != null && healthBar != null &&
+            (spawnedScreenBar != null || energyBar.transform.parent != healthBar.transform))
+        {
+            PlaceEnergyBarUnderHealth(energyBar, healthBar);
+        }
+
+        if (canvasPrefab == null || (worldEnergyCanvas != null && worldEnergyBar != null))
+            return;
+
+        worldEnergyCanvas = spawnedWorldCanvas = Instantiate(canvasPrefab);
+        if (spawnedWorldCanvas.gameObject.scene != gameObject.scene)
+            SceneManager.MoveGameObjectToScene(spawnedWorldCanvas.gameObject, gameObject.scene);
+        worldEnergyBar = spawnedWorldCanvas.GetComponentInChildren<Scrollbar>(true);
+
+        Camera camera = Camera.main;
+        worldEnergyCanvas.worldCamera = camera;
+        if (camera != null && camera.TryGetComponent(out S_Robot_Vision vision) && vision.isActiveAndEnabled)
+            energyOverlay = new WorldCanvasOverlay(camera, new[] { worldEnergyCanvas });
+    }
+
+    private static void PlaceEnergyBarUnderHealth(Scrollbar bar, Slider healthBar)
+    {
+        RectTransform rect = (RectTransform)bar.transform;
+        rect.SetParent(healthBar.transform, false);
+        rect.localScale = Vector3.one;
+        rect.localRotation = Quaternion.identity;
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.right;
+        rect.pivot = new Vector2(0.5f, 1f);
+        rect.sizeDelta = new Vector2(0f, 22f);
+        rect.anchoredPosition3D = new Vector3(0f, -8f, 0f);
+
+        if (bar.handleRect != null && bar.handleRect.parent is RectTransform fillArea)
+            fillArea.sizeDelta = new Vector2(fillArea.sizeDelta.x, -8f);
+    }
+
     private void UpdateRecharge()
     {
         displayRemaining = Mathf.Max(0f, displayRemaining - Time.unscaledDeltaTime);
@@ -319,6 +405,8 @@ public class S_Robot_Follow_Player : MonoBehaviour
         {
             Transform anchor = worldEnergyCanvas.transform;
             anchor.position = transform.position + worldEnergyOffset;
+            if (spawnedWorldCanvas != null)
+                anchor.localScale = Vector3.one * worldEnergyScale;
             Camera camera = Camera.main;
             if (camera != null)
                 anchor.rotation = camera.transform.rotation;
@@ -363,10 +451,10 @@ public class S_Robot_Follow_Player : MonoBehaviour
             return;
         }
 
-        Vector3 position = GetFollowPosition();
+        Vector3 start = transform.position;
         float dt = Time.deltaTime;
-        MovementVelocity = dt > 0f ? (position - previousPosition) / dt : Vector3.zero;
-        previousPosition = position;
+        Vector3 position = dt > 0f ? MoveAlongFollowPath(start, GetFollowPosition(), dt) : start;
+        MovementVelocity = dt > 0f ? (position - start) / dt : Vector3.zero;
 
         if (dt > 0f)
             currentYaw = Mathf.SmoothDampAngle(currentYaw, followYaw, ref yawVelocity, yawSmoothTime);
@@ -392,9 +480,109 @@ public class S_Robot_Follow_Player : MonoBehaviour
     private Vector3 GetFollowPosition()
     {
         Vector3 forward = Vector3.ProjectOnPlane(orbitCamera.forward, Vector3.up).normalized;
-        Vector3 right = Vector3.Cross(Vector3.up, forward);
-        return player.position + forward * followDistance + right * cameraSideOffset + Vector3.up * followHeight;
+        Vector3 origin = player.position + Vector3.up * followHeight;
+        Vector3 side = Vector3.Cross(Vector3.up, forward) * cameraSideOffset;
+        Vector3 front = ClipFollowPath(origin, origin + side + forward * followDistance, out RaycastHit frontHit);
+        bool frontBlocked = IsFollowPositionBlocked(front);
+        if (frontHit.collider != null || frontBlocked)
+            retreatUntil = Time.time + FollowRetreatHold;
+        else if (Time.time >= retreatUntil)
+            return front;
+
+        Vector3 rearSlot = origin - forward * followDistance;
+        Vector3 rear = ClipFollowPath(origin, rearSlot, out _);
+        if (Vector3.Dot(origin - rear, forward) >= followObstacleRadius && !IsFollowPositionBlocked(rear))
+            return rear;
+        if (!frontBlocked)
+            return front;
+
+        // Si un objet occupe l'ancre, teste une sortie vers l'arrière depuis la pose du robot.
+        return IsFollowPositionBlocked(rearSlot) ? transform.position : rearSlot;
     }
+
+    private Vector3 MoveAlongFollowPath(Vector3 start, Vector3 target, float dt)
+    {
+        if (IsFollowPositionBlocked(start) && !IsFollowPositionBlocked(target))
+        {
+            // Un objet mobile a pu pénétrer le volume du robot depuis le dernier déplacement.
+            Vector3 clearPosition = ClipFollowPath(target, start, out _);
+            if (!IsFollowPositionBlocked(clearPosition))
+                return clearPosition;
+        }
+
+        Vector3 step = Vector3.MoveTowards(start, target, followCatchUpSpeed * dt);
+        Vector3 position = ClipFollowPath(start, step, out RaycastHit hit);
+        if (hit.collider != null)
+        {
+            Vector3 slide = Vector3.ProjectOnPlane(step - position, hit.normal);
+            position = ClipFollowPath(position, position + slide, out _);
+        }
+
+        return IsFollowPositionBlocked(position) ? start : position;
+    }
+
+    private Vector3 FollowProbeCenter(Vector3 position) =>
+        position + Vector3.up * (followObstacleRadius + 2f * FollowClearance);
+
+    private Vector3 ClipFollowPath(Vector3 start, Vector3 target, out RaycastHit nearest)
+    {
+        nearest = default;
+        Vector3 displacement = target - start;
+        float distance = displacement.magnitude;
+        if (distance < 0.0001f)
+            return start;
+
+        var ray = new Ray(FollowProbeCenter(start), displacement / distance);
+        RaycastHit[] results = followCastHits;
+        int count = Physics.SphereCastNonAlloc(ray, followObstacleRadius, results, distance,
+            followObstacleLayers, QueryTriggerInteraction.Ignore);
+        if (count == results.Length)
+        {
+            results = Physics.SphereCastAll(ray, followObstacleRadius, distance,
+                followObstacleLayers, QueryTriggerInteraction.Ignore);
+            count = results.Length;
+        }
+
+        float nearestDistance = distance;
+        for (int i = 0; i < count; i++)
+        {
+            RaycastHit candidate = results[i];
+            if (candidate.distance > nearestDistance || !IsFollowObstacle(candidate.collider))
+                continue;
+
+            nearest = candidate;
+            nearestDistance = candidate.distance;
+        }
+
+        return nearest.collider == null
+            ? target
+            : start + ray.direction * Mathf.Max(0f, nearestDistance - FollowClearance);
+    }
+
+    private bool IsFollowPositionBlocked(Vector3 position)
+    {
+        Vector3 center = FollowProbeCenter(position);
+        Collider[] results = followOverlaps;
+        int count = Physics.OverlapSphereNonAlloc(center, followObstacleRadius, results,
+            followObstacleLayers, QueryTriggerInteraction.Ignore);
+        if (count == results.Length)
+        {
+            results = Physics.OverlapSphere(center, followObstacleRadius,
+                followObstacleLayers, QueryTriggerInteraction.Ignore);
+            count = results.Length;
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            if (IsFollowObstacle(results[i]))
+                return true;
+        }
+
+        return false;
+    }
+
+    private bool IsFollowObstacle(Collider obstacle) =>
+        obstacle != null && !obstacle.transform.IsChildOf(player) && !obstacle.transform.IsChildOf(transform);
 
     public void SetFollowing(bool shouldFollow)
     {
@@ -413,7 +601,7 @@ public class S_Robot_Follow_Player : MonoBehaviour
         followYaw = Mathf.DeltaAngle(0f, yaw);
     }
 
-    private void AttachToPlayer()
+    private void AttachToPlayer(bool placeAtFollowSlot = false)
     {
         controlledInterpolation = body.interpolation;
         if (!body.isKinematic)
@@ -444,9 +632,10 @@ public class S_Robot_Follow_Player : MonoBehaviour
 
         currentYaw = followYaw;
         yawVelocity = 0f;
-        previousPosition = GetFollowPosition();
+        retreatUntil = 0f;
         MovementVelocity = Vector3.zero;
-        transform.SetPositionAndRotation(previousPosition, GetFollowRotation());
+        Vector3 position = placeAtFollowSlot ? GetFollowPosition() : transform.position;
+        transform.SetPositionAndRotation(position, GetFollowRotation());
         attached = true;
     }
 

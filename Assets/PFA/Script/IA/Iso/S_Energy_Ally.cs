@@ -27,6 +27,14 @@ public class S_Energy_Ally : MonoBehaviour
 
     void Awake()
     {
+        if (TryGetComponent(out S_Robot_Follow_Player follower) && follower.RequiresPickup)
+        {
+            if (energyUI != null)
+                energyUI.SetActive(false);
+            enabled = false;
+            return;
+        }
+
         energyAlly = energyAllyMax;
         robotMovement = GetComponentInParent<S_Procedural_Robot_Movement>();
 

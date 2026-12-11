@@ -18,6 +18,7 @@ public class S_Camera_Controller : MonoBehaviour
     public Transform cam;
     public Transform robotCam;
     [SerializeField] private Transform robotTarget;
+    [SerializeField] private Canvas robotEnergyCanvasPrefab;
     private Slider healthBarSlider;
     private GameObject inventoryUI;
 
@@ -216,7 +217,10 @@ public class S_Camera_Controller : MonoBehaviour
 
         ApplyOrbitRotation();
         if (robotFollower != null)
+        {
             robotFollower.Configure(player, FindChildTransformIncludingInactive(player, "Robot_Pos"), cam);
+            robotFollower.ConfigureEnergyBars(healthBarSlider, robotEnergyCanvasPrefab);
+        }
 
         SetCameraMode(false);
     }
