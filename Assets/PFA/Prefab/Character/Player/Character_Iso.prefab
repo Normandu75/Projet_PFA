@@ -164,7 +164,7 @@ Rigidbody:
   m_UseGravity: 1
   m_IsKinematic: 0
   m_Interpolate: 0
-  m_Constraints: 116
+  m_Constraints: 112
   m_CollisionDetection: 0
 --- !u!114 &5679439692082037498
 MonoBehaviour:
@@ -415,6 +415,7 @@ MonoBehaviour:
   cam: {fileID: 0}
   robotCam: {fileID: 0}
   robotTarget: {fileID: 0}
+  robotEnergyCanvasPrefab: {fileID: 2100450002, guid: 3a02115637d542ebaea437b5e6059198, type: 3}
   distance: 0
   height: 0
   orbitStepDuration: 0.25
