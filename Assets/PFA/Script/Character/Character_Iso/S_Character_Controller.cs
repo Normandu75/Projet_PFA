@@ -130,6 +130,8 @@ public class S_Character_Controller : MonoBehaviour
         }
 
         rigidBody = GetComponent<Rigidbody>();
+        // Certaines scènes ont encore un override qui bloque la chute vers le sol.
+        rigidBody.constraints &= ~RigidbodyConstraints.FreezePositionY;
         cam = Camera.main;
         target = GameObject.Find("See_Thrg_Wall");
         characterAnimation = GetComponentInChildren<S_Animation>(true);

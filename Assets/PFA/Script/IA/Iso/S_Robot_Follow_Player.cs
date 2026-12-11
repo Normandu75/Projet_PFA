@@ -16,13 +16,18 @@ public class S_Robot_Follow_Player : MonoBehaviour
     [SerializeField, Tooltip("Décalage horizontal dans le repère de la caméra isométrique. Une valeur positive décale le robot vers la droite.")]
     private float cameraSideOffset;
 
+    [Header("Suivi à proximité")]
+    [SerializeField, Min(0.55f), Tooltip("Distance de suivi autour du personnage, en mètres.")]
+    private float followRadius = 0.85f;
+    [SerializeField, Min(0.1f), Tooltip("Vitesse maximale du robot lorsqu'il rejoint sa position de suivi.")]
+    private float followCatchUpSpeed = 4.5f;
+    [SerializeField, Min(0.01f)] private float followSmoothTime = 0.1f;
+
     [Header("Obstacles du suivi")]
     [SerializeField, Tooltip("Sans sélection, utilise les layers Default, Object, Ground et Wall.")]
     private LayerMask followObstacleLayers;
     [SerializeField, Min(0.05f), Tooltip("Rayon du robot utilisé pour garder ses pattes à distance des obstacles.")]
     private float followObstacleRadius = 0.27f;
-    [SerializeField, Min(0.1f), Tooltip("Vitesse maximale du robot lorsqu'il rejoint sa position de suivi.")]
-    private float followCatchUpSpeed = 6f;
 
     [Header("Récupération du Robot Ally")]
     [SerializeField] private bool requirePickup;
@@ -77,7 +82,11 @@ public class S_Robot_Follow_Player : MonoBehaviour
     internal bool HasScreenEnergyBar => requirePickup ? energyBar != null : legacyScreenBarAnchored;
 
     private const float FollowClearance = 0.03f;
-    private const float FollowRetreatHold = 0.12f;
+    private const float FollowRepathInterval = 0.075f;
+    private const float NavMeshSampleDistance = 0.35f;
+    private const float FollowSlotTolerance = 0.16f;
+    private static readonly float[] FollowSlotAngles = { 0f, 35f, -35f, 70f, -70f, 105f, -105f };
+    private readonly Vector3[] followCorners = new Vector3[12];
     private readonly RaycastHit[] followCastHits = new RaycastHit[16];
     private readonly Collider[] followOverlaps = new Collider[16];
     private readonly List<Collider> companionColliders = new List<Collider>();
@@ -86,14 +95,19 @@ public class S_Robot_Follow_Player : MonoBehaviour
     private S_Procedural_Robot_Movement robotMovement;
     private Transform player;
     private Transform orbitCamera;
-    private float followDistance;
+    private float followAnchorDistance;
     private float followHeight;
+    private float followHeightAboveNavMesh;
     private bool following;
     private bool initialized;
     private bool attached;
     private RigidbodyInterpolation controlledInterpolation;
     private CollisionDetectionMode controlledCollisionMode;
-    private float retreatUntil;
+    private NavMeshQueryFilter followNavFilter;
+    private NavMeshPath followPath;
+    private float nextFollowRepath;
+    private Vector3 followWaypoint;
+    private Vector3 followVelocity;
     private float followYaw;
     private float currentYaw;
     private float yawVelocity;
@@ -110,9 +124,15 @@ public class S_Robot_Follow_Player : MonoBehaviour
         if (followObstacleLayers.value == 0)
             followObstacleLayers = LayerMask.GetMask("Default", "Object", "Ground", "Wall");
 
-        // Les scènes existantes peuvent encore contenir l'agent de navigation.
+        followNavFilter.areaMask = NavMesh.AllAreas;
         if (TryGetComponent(out NavMeshAgent agent))
+        {
+            followNavFilter.agentTypeID = agent.agentTypeID;
+            followNavFilter.areaMask = agent.areaMask;
+            // Le chemin vient du NavMesh. Le Rigidbody garde le contrôle de la pose.
             agent.enabled = false;
+        }
+        followPath = new NavMeshPath();
     }
 
     private void Start()
@@ -472,45 +492,144 @@ public class S_Robot_Follow_Player : MonoBehaviour
 
         Vector3 offset = anchor != null ? anchor.position - player.position : Vector3.forward;
         followHeight = offset.y;
-        followDistance = Vector3.ProjectOnPlane(offset, Vector3.up).magnitude;
+        followAnchorDistance = Mathf.Max(0.1f, Vector3.ProjectOnPlane(offset, Vector3.up).magnitude);
+        if (player.TryGetComponent(out Collider playerCollider))
+            followHeightAboveNavMesh = Mathf.Max(0f, player.position.y + followHeight - playerCollider.bounds.min.y);
         Vector3 forward = orbitCamera.forward;
         SetFollowYaw(Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg);
     }
 
     private Vector3 GetFollowPosition()
     {
+        if (Time.time >= nextFollowRepath)
+        {
+            nextFollowRepath = Time.time + FollowRepathInterval;
+            followWaypoint = FindFollowWaypoint(transform.position);
+        }
+        return followWaypoint;
+    }
+
+    private Vector3 FollowOrigin => player.position + Vector3.up * followHeight;
+
+    private Vector3 FindFollowWaypoint(Vector3 start)
+    {
+        Vector3 origin = FollowOrigin;
         Vector3 forward = Vector3.ProjectOnPlane(orbitCamera.forward, Vector3.up).normalized;
-        Vector3 origin = player.position + Vector3.up * followHeight;
         Vector3 side = Vector3.Cross(Vector3.up, forward) * cameraSideOffset;
-        Vector3 front = ClipFollowPath(origin, origin + side + forward * followDistance, out RaycastHit frontHit);
-        bool frontBlocked = IsFollowPositionBlocked(front);
-        if (frontHit.collider != null || frontBlocked)
-            retreatUntil = Time.time + FollowRetreatHold;
-        else if (Time.time >= retreatUntil)
-            return front;
+        Vector3 preferredDirection = (forward * followAnchorDistance + side).normalized;
+        Vector3 currentOffset = Vector3.ProjectOnPlane(start - origin, Vector3.up);
+        Vector3 navHeight = Vector3.up * followHeightAboveNavMesh;
+        bool onNavMesh = NavMesh.SamplePosition(start - navHeight, out NavMeshHit navStart,
+            NavMeshSampleDistance, followNavFilter);
+        bool startBlocked = IsFollowPositionBlocked(start);
 
-        Vector3 rearSlot = origin - forward * followDistance;
-        Vector3 rear = ClipFollowPath(origin, rearSlot, out _);
-        if (Vector3.Dot(origin - rear, forward) >= followObstacleRadius && !IsFollowPositionBlocked(rear))
-            return rear;
-        if (!frontBlocked)
-            return front;
+        foreach (float angle in FollowSlotAngles)
+        {
+            Vector3 direction = Quaternion.AngleAxis(angle, Vector3.up) * preferredDirection;
+            if (currentOffset.sqrMagnitude > followRadius * followRadius * 0.25f)
+            {
+                // De courtes étapes latérales gardent la trajectoire autour du personnage.
+                direction = Vector3.RotateTowards(currentOffset.normalized, direction, 35f * Mathf.Deg2Rad, 0f);
+            }
 
-        // Si un objet occupe l'ancre, teste une sortie vers l'arrière depuis la pose du robot.
-        return IsFollowPositionBlocked(rearSlot) ? transform.position : rearSlot;
+            Vector3 slot = origin + direction * followRadius;
+            Vector3 waypoint = slot;
+            if (onNavMesh && !TryGetNavFollowWaypoint(navStart.position, slot, navHeight, origin, currentOffset, out waypoint))
+                continue;
+
+            if (IsFollowPositionBlocked(waypoint))
+                continue;
+
+            Vector3 stepOffset = Vector3.ProjectOnPlane(waypoint - start, Vector3.up);
+            float innerRadius = followRadius * 0.7f;
+            if (currentOffset.sqrMagnitude >= innerRadius * innerRadius && stepOffset.sqrMagnitude > 0.0001f)
+            {
+                float closestPoint = Mathf.Clamp01(-Vector3.Dot(currentOffset, stepOffset) / stepOffset.sqrMagnitude);
+                if ((currentOffset + stepOffset * closestPoint).sqrMagnitude < innerRadius * innerRadius)
+                    continue;
+            }
+
+            ClipFollowPath(origin, waypoint, out RaycastHit separation);
+            if (separation.collider != null)
+                continue;
+
+            if (startBlocked || (ClipFollowPath(start, waypoint, out _) - waypoint).sqrMagnitude < 0.0001f)
+                return waypoint;
+        }
+
+        return start;
+    }
+
+    private bool TryGetNavFollowWaypoint(Vector3 from, Vector3 slot, Vector3 navHeight, Vector3 origin,
+        Vector3 currentOffset, out Vector3 waypoint)
+    {
+        waypoint = default;
+        if (!NavMesh.SamplePosition(slot - navHeight, out NavMeshHit destination, NavMeshSampleDistance, followNavFilter))
+            return false;
+
+        Vector3 projectedSlot = destination.position + navHeight;
+        Vector3 slotOffset = Vector3.ProjectOnPlane(projectedSlot - origin, Vector3.up);
+        if (Mathf.Abs(slotOffset.magnitude - followRadius) > FollowSlotTolerance)
+            return false;
+
+        if ((from - destination.position).sqrMagnitude < 0.0025f)
+        {
+            waypoint = projectedSlot;
+            return true;
+        }
+
+        if (!NavMesh.CalculatePath(from, destination.position, followNavFilter, followPath) ||
+            followPath.status != NavMeshPathStatus.PathComplete)
+        {
+            return false;
+        }
+
+        int cornerCount = followPath.GetCornersNonAlloc(followCorners);
+        if (cornerCount < 1 || cornerCount == followCorners.Length)
+            return false;
+
+        float maxRadius = Mathf.Max(followRadius + FollowSlotTolerance, currentOffset.magnitude);
+        float maxRadiusSquared = maxRadius * maxRadius;
+        for (int i = 1; i < cornerCount; i++)
+        {
+            if (Vector3.ProjectOnPlane(followCorners[i] - origin, Vector3.up).sqrMagnitude > maxRadiusSquared)
+                return false;
+        }
+
+        waypoint = projectedSlot;
+        for (int i = 1; i < cornerCount - 1; i++)
+        {
+            if ((followCorners[i] - from).sqrMagnitude < 0.0025f)
+                continue;
+
+            waypoint = followCorners[i] + navHeight;
+            break;
+        }
+        return true;
     }
 
     private Vector3 MoveAlongFollowPath(Vector3 start, Vector3 target, float dt)
     {
+        if ((target - start).sqrMagnitude < 0.000004f)
+        {
+            followVelocity = Vector3.zero;
+            return start;
+        }
+
         if (IsFollowPositionBlocked(start) && !IsFollowPositionBlocked(target))
         {
             // Un objet mobile a pu pénétrer le volume du robot depuis le dernier déplacement.
             Vector3 clearPosition = ClipFollowPath(target, start, out _);
-            if (!IsFollowPositionBlocked(clearPosition))
+            float escapeDistance = 2f * followObstacleRadius + FollowClearance;
+            if ((clearPosition - start).sqrMagnitude <= escapeDistance * escapeDistance &&
+                !IsFollowPositionBlocked(clearPosition))
+            {
+                followVelocity = Vector3.zero;
                 return clearPosition;
+            }
         }
 
-        Vector3 step = Vector3.MoveTowards(start, target, followCatchUpSpeed * dt);
+        Vector3 step = Vector3.SmoothDamp(start, target, ref followVelocity, followSmoothTime, followCatchUpSpeed, dt);
         Vector3 position = ClipFollowPath(start, step, out RaycastHit hit);
         if (hit.collider != null)
         {
@@ -518,7 +637,11 @@ public class S_Robot_Follow_Player : MonoBehaviour
             position = ClipFollowPath(position, position + slide, out _);
         }
 
-        return IsFollowPositionBlocked(position) ? start : position;
+        if (IsFollowPositionBlocked(position))
+            position = start;
+        if ((position - step).sqrMagnitude > 0.000001f)
+            followVelocity = (position - start) / dt;
+        return position;
     }
 
     private Vector3 FollowProbeCenter(Vector3 position) =>
@@ -632,9 +755,21 @@ public class S_Robot_Follow_Player : MonoBehaviour
 
         currentYaw = followYaw;
         yawVelocity = 0f;
-        retreatUntil = 0f;
+        nextFollowRepath = 0f;
+        followVelocity = Vector3.zero;
         MovementVelocity = Vector3.zero;
-        Vector3 position = placeAtFollowSlot ? GetFollowPosition() : transform.position;
+        Vector3 position = transform.position;
+        if (placeAtFollowSlot)
+        {
+            Vector3 spawn = FindFollowWaypoint(FollowOrigin);
+            float minSpawnDistance = followRadius - FollowSlotTolerance;
+            if (Vector3.ProjectOnPlane(spawn - FollowOrigin, Vector3.up).sqrMagnitude >=
+                minSpawnDistance * minSpawnDistance)
+            {
+                position = spawn;
+            }
+        }
+        followWaypoint = position;
         transform.SetPositionAndRotation(position, GetFollowRotation());
         attached = true;
     }
