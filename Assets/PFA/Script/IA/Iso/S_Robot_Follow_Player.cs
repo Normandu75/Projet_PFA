@@ -24,8 +24,17 @@ public class S_Robot_Follow_Player : MonoBehaviour
     [SerializeField, Min(0f)] private float waitingLightIntensity = 3f;
     [SerializeField, Min(0f)] private float waitingLightRange = 2.5f;
 
-    [Header("Recharge")]
-    [SerializeField] private Scrollbar energyBar;
+    [Header("Jauge d'énergie")]
+    [SerializeField, Tooltip("Barre affichée dans le HUD en vue robot.")]
+    private Scrollbar energyBar;
+    [SerializeField] private Scrollbar worldEnergyBar;
+    [SerializeField, Tooltip("Canvas World Space de la jauge. Son Rect Transform permet de régler sa taille.")]
+    private Canvas worldEnergyCanvas;
+    [SerializeField, Tooltip("Décalage en mètres par rapport au robot, selon les axes du monde.")]
+    private Vector3 worldEnergyOffset = new Vector3(0f, 0.9f, 0f);
+    [SerializeField, Min(0f), Tooltip("Temps d'affichage en secondes après la récupération du robot.")]
+    private float pickupDisplayDuration = 1.5f;
+
     private const float RechargeDuration = 1f;
     private const float RechargeDisplayTime = 0.6f;
     private float chargeStart;
@@ -50,6 +59,7 @@ public class S_Robot_Follow_Player : MonoBehaviour
     public bool RequiresPickup => requirePickup;
     public bool IsWaiting => waiting;
     public bool BatteryEmpty => requirePickup && energy <= 0f;
+    internal bool HasScreenEnergyBar => requirePickup && energyBar != null;
 
     private readonly List<Collider> companionColliders = new List<Collider>();
     private Rigidbody body;
@@ -111,6 +121,9 @@ public class S_Robot_Follow_Player : MonoBehaviour
     {
         if (attached && body != null)
             ReleaseToRobotMode(transform.position);
+
+        SetEnergyBar(energyBar, false, 0f);
+        SetEnergyBar(worldEnergyBar, false, 0f);
     }
 
     public void DrainBattery(float deltaTime)
@@ -280,32 +293,50 @@ public class S_Robot_Follow_Player : MonoBehaviour
 
     private void UpdateRecharge()
     {
-        if (IsRecharging)
+        displayRemaining = Mathf.Max(0f, displayRemaining - Time.unscaledDeltaTime);
+        if (!IsRecharging)
+            return;
+
+        elapsedRecharge += Time.unscaledDeltaTime;
+        energy = Mathf.Lerp(chargeStart, chargeTarget, elapsedRecharge / RechargeDuration);
+        if (elapsedRecharge >= RechargeDuration)
         {
-            elapsedRecharge += Time.unscaledDeltaTime;
-            energy = Mathf.Lerp(chargeStart, chargeTarget, elapsedRecharge / RechargeDuration);
-            if (elapsedRecharge >= RechargeDuration)
-            {
-                IsRecharging = false;
-                displayRemaining = RechargeDisplayTime;
-            }
+            IsRecharging = false;
+            displayRemaining = Mathf.Max(displayRemaining, RechargeDisplayTime);
         }
-        else
-            displayRemaining = Mathf.Max(0f, displayRemaining - Time.unscaledDeltaTime);
     }
 
     private void UpdateEnergyBar()
     {
-        if (energyBar == null)
+        bool robotView = S_Camera_Controller.instance != null && S_Camera_Controller.instance.robotMode;
+        bool hasWorldBar = worldEnergyBar != null && worldEnergyCanvas != null;
+        bool showTemporarily = IsRecharging || displayRemaining > 0f;
+        bool showWorldBar = requirePickup && hasWorldBar && !robotView && (waiting || showTemporarily);
+        bool showScreenBar = requirePickup && (robotView || (!hasWorldBar && showTemporarily));
+        float charge = batteryDuration > 0f ? Mathf.Clamp01(energy / batteryDuration) : 0f;
+
+        if (showWorldBar)
+        {
+            Transform anchor = worldEnergyCanvas.transform;
+            anchor.position = transform.position + worldEnergyOffset;
+            Camera camera = Camera.main;
+            if (camera != null)
+                anchor.rotation = camera.transform.rotation;
+        }
+
+        SetEnergyBar(energyBar, showScreenBar, charge);
+        SetEnergyBar(worldEnergyBar, showWorldBar, charge);
+    }
+
+    private static void SetEnergyBar(Scrollbar bar, bool visible, float charge)
+    {
+        if (bar == null)
             return;
 
-        bool robotView = S_Camera_Controller.instance != null && S_Camera_Controller.instance.robotMode;
-        bool visible = requirePickup && (robotView || IsRecharging || displayRemaining > 0f);
-        if (energyBar.gameObject.activeSelf != visible)
-            energyBar.gameObject.SetActive(visible);
-
+        if (bar.gameObject.activeSelf != visible)
+            bar.gameObject.SetActive(visible);
         if (visible)
-            energyBar.size = Mathf.Clamp01(energy / batteryDuration);
+            bar.size = charge;
     }
 
     private void LateUpdate()
@@ -322,6 +353,7 @@ public class S_Robot_Follow_Player : MonoBehaviour
             {
                 EndWait();
                 SetFollowing(true);
+                displayRemaining = Mathf.Max(displayRemaining, pickupDisplayDuration);
             }
         }
 

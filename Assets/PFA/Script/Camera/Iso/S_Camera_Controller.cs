@@ -557,7 +557,8 @@ public class S_Camera_Controller : MonoBehaviour
             robotCam.gameObject.SetActive(robotMode);
 
         if (healthBarSlider != null)
-            healthBarSlider.gameObject.SetActive(!robotMode);
+            healthBarSlider.gameObject.SetActive(
+                !robotMode || (robotFollower != null && robotFollower.HasScreenEnergyBar));
 
         if (inventoryUI != null)
             inventoryUI.SetActive(!robotMode);
