@@ -82,7 +82,7 @@ public class PersonaMenuGenerator : MonoBehaviour
                 distance = 355.2f,
                 angle = 59.5f,
                 taille = new Vector2(348f, 98.4f),
-                rotation = -10f
+                rotation = 4f
             },
             new ButtonSettings
             {
@@ -90,7 +90,7 @@ public class PersonaMenuGenerator : MonoBehaviour
                 distance = 262.8f,
                 angle = 46.7f,
                 taille = new Vector2(294f, 86.4f),
-                rotation = -7f
+                rotation = 3f
             },
             new ButtonSettings
             {
@@ -98,7 +98,7 @@ public class PersonaMenuGenerator : MonoBehaviour
                 distance = 206.4f,
                 angle = 29.5f,
                 taille = new Vector2(240f, 74.4f),
-                rotation = -4f
+                rotation = 2f
             },
             new ButtonSettings
             {
@@ -106,7 +106,7 @@ public class PersonaMenuGenerator : MonoBehaviour
                 distance = 181.2f,
                 angle = 7.6f,
                 taille = new Vector2(174f, 57.6f),
-                rotation = 0f
+                rotation = 1f
             }
         };
 
@@ -139,6 +139,42 @@ public class PersonaMenuGenerator : MonoBehaviour
             return;
         }
 
+        Canvas canvas = GetComponentInParent<Canvas>();
+        bool canvasWorldSpace = canvas != null && canvas.renderMode == RenderMode.WorldSpace;
+        RectTransform canvasRect = null;
+        if (canvasWorldSpace)
+        {
+            canvasRect = canvas.GetComponent<RectTransform>();
+            if (canvasRect == null)
+            {
+                Debug.LogError("Le Canvas World Space doit avoir un RectTransform.", canvas);
+                MemoriserConfiguration();
+                return;
+            }
+
+            Vector3 echelleCanvas = canvasRect.localScale;
+            if (Mathf.Abs(echelleCanvas.x) < 0.00001f
+                || Mathf.Abs(echelleCanvas.y) < 0.00001f
+                || Mathf.Abs(echelleCanvas.z) < 0.00001f)
+            {
+                canvasRect.localScale = Vector3.one * 0.001f;
+            }
+
+            if (canvasRect.rect.width <= 1f || canvasRect.rect.height <= 1f)
+            {
+                CanvasScaler canvasScaler = canvas.GetComponent<CanvasScaler>();
+                canvasRect.sizeDelta = canvasScaler != null
+                    ? canvasScaler.referenceResolution
+                    : new Vector2(800f, 600f);
+            }
+
+            if (!ConfigurerCameraCanvasWorldSpace(canvas))
+            {
+                MemoriserConfiguration();
+                return;
+            }
+        }
+
         for (int i = transform.childCount - 1; i >= 0; i--)
         {
             Destroy(transform.GetChild(i).gameObject);
@@ -169,6 +205,31 @@ public class PersonaMenuGenerator : MonoBehaviour
             bordGaucheCommun = Mathf.Cos(anglePremier) * premier.distance - demiLargeurTournee;
         }
 
+        float echelleDisposition = 1f;
+        Vector2 decalageDisposition = Vector2.zero;
+        if (canvasWorldSpace)
+        {
+            if (canvasRect.rect.width <= 1f || canvasRect.rect.height <= 1f)
+            {
+                Debug.LogError("Le Canvas World Space n'a pas de taille exploitable.", canvas);
+                MemoriserConfiguration();
+                return;
+            }
+
+            CalculerAjustementWorldSpace(
+                canvasRect.rect,
+                bordGaucheCommun,
+                out echelleDisposition,
+                out decalageDisposition);
+
+            if (transform != canvasRect.transform)
+            {
+                transform.SetPositionAndRotation(
+                    canvasRect.TransformPoint(canvasRect.rect.center),
+                    canvasRect.rotation);
+            }
+        }
+
         for (int i = 0; i < nombreDeBoutons && i < nombreDeConfigurations; i++)
         {
             if (boutons[i] == null)
@@ -182,23 +243,11 @@ public class PersonaMenuGenerator : MonoBehaviour
 
             ButtonSettings settings = boutons[i];
 
-            float angleRad = settings.angle * Mathf.Deg2Rad;
-
-            float x = Mathf.Cos(angleRad) * settings.distance;
-            float y = Mathf.Sin(angleRad) * settings.distance;
-
-            if (alignerBordsGauches)
-            {
-                float rotationRad = settings.rotation * Mathf.Deg2Rad;
-                float demiLargeurTournee = 0.5f * (
-                    Mathf.Abs(Mathf.Cos(rotationRad)) * settings.taille.x
-                    + Mathf.Abs(Mathf.Sin(rotationRad)) * settings.taille.y);
-                x = bordGaucheCommun + demiLargeurTournee;
-            }
-
-            rect.anchoredPosition = centre + new Vector2(x, y);
-
-            rect.sizeDelta = settings.taille;
+            Vector2 position = CalculerPositionBouton(settings, bordGaucheCommun);
+            rect.anchoredPosition = canvasWorldSpace
+                ? centre + ((position - centre + decalageDisposition) * echelleDisposition)
+                : position;
+            rect.sizeDelta = settings.taille * echelleDisposition;
 
             rect.localRotation = Quaternion.Euler(0, 0, settings.rotation);
 
@@ -240,10 +289,109 @@ public class PersonaMenuGenerator : MonoBehaviour
             if (texte != null)
             {
                 texte.text = settings.nom;
+                texte.alignment = TextAlignmentOptions.Center;
+                texte.rectTransform.localRotation = Quaternion.Inverse(rect.localRotation);
             }
         }
 
         MemoriserConfiguration();
+    }
+
+    private bool ConfigurerCameraCanvasWorldSpace(Canvas canvas)
+    {
+        Camera cameraMenu = canvas.worldCamera != null ? canvas.worldCamera : Camera.main;
+        if (cameraMenu == null)
+        {
+            Debug.LogError("Aucune caméra n'est assignée au Canvas World Space.", canvas);
+            return false;
+        }
+
+        canvas.worldCamera = cameraMenu;
+        return true;
+    }
+
+    private void CalculerAjustementWorldSpace(
+        Rect bounds,
+        float bordGaucheCommun,
+        out float echelle,
+        out Vector2 decalage)
+    {
+        echelle = 1f;
+        decalage = Vector2.zero;
+
+        float minX = float.PositiveInfinity;
+        float maxX = float.NegativeInfinity;
+        float minY = float.PositiveInfinity;
+        float maxY = float.NegativeInfinity;
+        float facteurAnimation = Mathf.Max(1f, agrandissementAuSurvol, agrandissementAuClic);
+        int nombreDeConfigurations = boutons == null ? 0 : boutons.Count;
+
+        for (int i = 0; i < nombreDeBoutons && i < nombreDeConfigurations; i++)
+        {
+            ButtonSettings settings = boutons[i];
+            if (settings == null)
+            {
+                continue;
+            }
+
+            Vector2 position = CalculerPositionBouton(settings, bordGaucheCommun);
+            float rotationRad = settings.rotation * Mathf.Deg2Rad;
+            float demiLargeur = facteurAnimation * 0.5f * (
+                Mathf.Abs(Mathf.Cos(rotationRad)) * settings.taille.x
+                + Mathf.Abs(Mathf.Sin(rotationRad)) * settings.taille.y);
+            float demiHauteur = facteurAnimation * 0.5f * (
+                Mathf.Abs(Mathf.Sin(rotationRad)) * settings.taille.x
+                + Mathf.Abs(Mathf.Cos(rotationRad)) * settings.taille.y);
+
+            minX = Mathf.Min(minX, position.x - demiLargeur);
+            maxX = Mathf.Max(maxX, position.x + demiLargeur);
+            minY = Mathf.Min(minY, position.y - demiHauteur);
+            maxY = Mathf.Max(maxY, position.y + demiHauteur);
+        }
+
+        if (float.IsInfinity(minX))
+        {
+            return;
+        }
+
+        float marge = Mathf.Min(bounds.width, bounds.height) * 0.04f;
+        float largeurDisponible = Mathf.Max(1f, bounds.width - marge * 2f);
+        float hauteurDisponible = Mathf.Max(1f, bounds.height - marge * 2f);
+        float largeurContenu = maxX - minX;
+        float hauteurContenu = maxY - minY;
+
+        if (largeurContenu > 0f)
+        {
+            echelle = Mathf.Min(echelle, largeurDisponible / largeurContenu);
+        }
+
+        if (hauteurContenu > 0f)
+        {
+            echelle = Mathf.Min(echelle, hauteurDisponible / hauteurContenu);
+        }
+
+        echelle = Mathf.Clamp01(echelle);
+        float bordGaucheCanvas = -bounds.width * 0.5f + marge;
+        decalage.x = ((bordGaucheCanvas - centre.x) / echelle) - (minX - centre.x);
+        decalage.y = centre.y - (minY + maxY) * 0.5f;
+    }
+
+    private Vector2 CalculerPositionBouton(ButtonSettings settings, float bordGaucheCommun)
+    {
+        float angleRad = settings.angle * Mathf.Deg2Rad;
+        float x = Mathf.Cos(angleRad) * settings.distance;
+        float y = Mathf.Sin(angleRad) * settings.distance;
+
+        if (alignerBordsGauches)
+        {
+            float rotationRad = settings.rotation * Mathf.Deg2Rad;
+            float demiLargeurTournee = 0.5f * (
+                Mathf.Abs(Mathf.Cos(rotationRad)) * settings.taille.x
+                + Mathf.Abs(Mathf.Sin(rotationRad)) * settings.taille.y);
+            x = bordGaucheCommun + demiLargeurTournee;
+        }
+
+        return centre + new Vector2(x, y);
     }
 
     public void DefinirBoutonSurvole(int index)
