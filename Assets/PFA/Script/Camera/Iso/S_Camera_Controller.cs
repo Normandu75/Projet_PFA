@@ -1,4 +1,3 @@
-
 using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -235,8 +234,22 @@ public class S_Camera_Controller : MonoBehaviour
         }
     }
 
+    public bool TutorialActive { get; set; }
+    public bool CanStartTutorial => isActiveAndEnabled && !robotMode &&
+        !cameraSwitchInProgress && !TutorialActive && positionComposer != null;
+    public CinemachinePositionComposer TutorialComposer => positionComposer;
+    public float NormalTutorialReturnDistance => normalZoom;
+
+    public void ResumeGameplayZoom(float distanceAtRelease)
+    {
+        currentZoom = distanceAtRelease;
+        zoomVelocity = 0f;
+    }
+
     private void Update()
     {
+        if (TutorialActive) return;
+
         SwitchCamera();
 
         if (robotMode && robotFollower != null && cameraSwitchRoutine == null)
@@ -280,6 +293,7 @@ public class S_Camera_Controller : MonoBehaviour
 
     public void CameraRotation()
     {
+        if (TutorialActive) return;
         if (cam == null || player == null || robotMode)
             return;
 
@@ -376,6 +390,7 @@ public class S_Camera_Controller : MonoBehaviour
 
     public void SwitchCamera()
     {
+        if (TutorialActive) return;
         bool switchRequested =
             Keyboard.current != null
             && Keyboard.current.iKey.wasPressedThisFrame;

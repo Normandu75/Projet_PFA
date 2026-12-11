@@ -487,6 +487,8 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   detectionRadius: 3
+  crouchedDetectionRadius: 0.62
+  detectBeyondProximity: 1
   showDetectionGizmo: 1
   attackRange: 1.5
   attackAnimDuration: 0.75
@@ -505,7 +507,9 @@ MonoBehaviour:
   showDetectionSlider: 1
   flashlightDetectionTime: 1.5
   visionDetectionTime: 1
+  suspicionHoldTime: 0.45
   detectionDecayTime: 2
+  suspicionThreshold: 0.3
   chasingLightColor: {r: 1, g: 0.047897536, b: 0, a: 1}
   lightIntensity: 30
 --- !u!54 &2775891446471156056
@@ -623,7 +627,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &3948027630394243698
 RectTransform:
   m_ObjectHideFlags: 0
@@ -895,7 +899,7 @@ RectTransform:
   m_Father: {fileID: 1617334048352182914}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
-  m_AnchorMax: {x: 0, y: 0}
+  m_AnchorMax: {x: 0, y: 1}
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 20, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
@@ -1128,7 +1132,7 @@ RectTransform:
   m_Father: {fileID: 5707718355834851321}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
-  m_AnchorMax: {x: 0, y: 0}
+  m_AnchorMax: {x: 0, y: 1}
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 10, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
