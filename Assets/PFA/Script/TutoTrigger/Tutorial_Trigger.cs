@@ -8,207 +8,253 @@ public class Tutorial_Trigger : MonoBehaviour
     [System.Serializable]
     private class Etape
     {
-        public Transform cibleCamera;
+        [Tooltip("Caméra de cadrage dédiée, désactivée au repos.")]
+        public CinemachineCamera plan;
         public Transform cibleLampe;
+        // Les anciens points caméra restent utilisables comme cibles de lampe.
+        [SerializeField, HideInInspector] private Transform cibleCamera;
+        public Transform PointLampe => cibleLampe ? cibleLampe : cibleCamera;
         [Min(0)] public int dialogueIndex;
     }
 
+    [SerializeField] private CinemachineBrain brain;
     [SerializeField] private Dialogue dialogue;
     [SerializeField] private Etape[] etapes = new Etape[0];
+    [SerializeField] private GameObject[] hud = new GameObject[0];
     [SerializeField, Min(0.01f)] private float dureeLampe = 0.4f;
 
-    // Conserve les zones déjà configurées tant que leur liste est vide.
-    [SerializeField, HideInInspector] private Transform cibleCamera;
-    [SerializeField, HideInInspector] private Transform cibleLampe;
-    [SerializeField, HideInInspector] private int dialogueIndex;
-    [SerializeField] private GameObject[] hud = new GameObject[0];
-    [SerializeField, Min(0.01f)] private float dureeAller = 0.8f;
-    [SerializeField, Min(0.01f)] private float dureeRetour = 0.65f;
-    [SerializeField, Range(0.1f, 1f)] private float facteurZoom = 0.55f;
-
     private S_Camera_Controller controller;
-    private S_Field_Of_View lampe;
-    private CinemachinePositionComposer composer;
-    // La Follow Camera de cette scène utilise le pipeline historique de Cinemachine.
-#pragma warning disable CS0618
-    private CinemachineVirtualCamera vcam;
-#pragma warning restore CS0618
-    private Transform regardInitial, pivotRegard;
-    private Transform suiviInitial, axeInitial, pivot, viseur;
-    private Vector3 dampingInitial;
-    private float distanceInitiale, tailleInitiale;
     private S_Character_Controller personnage;
-    private bool pouvaitBouger, actif, termine, dialogueLance;
+    private S_Field_Of_View lampe;
+    private Transform axeInitial, viseur;
+    private CinemachineCamera planActif;
     private bool[] etatHud;
+    private bool pouvaitBouger, actif, termine, dialogueLance;
 
     private void Reset() => GetComponent<BoxCollider>().isTrigger = true;
 
     private void OnTriggerEnter(Collider other)
     {
-        if (!isActiveAndEnabled || actif || termine) return;
-        controller = S_Camera_Controller.instance;
-        if (!controller || !controller.CanStartTutorial || !controller.player ||
-            !other.transform.IsChildOf(controller.player)) return;
-
-        lampe = S_Field_Of_View.instance;
-        composer = controller.TutorialComposer;
-#pragma warning disable CS0618
-        vcam = composer.GetComponentInParent<CinemachineVirtualCamera>(true);
-#pragma warning restore CS0618
-        string probleme = null;
-        if (!lampe) probleme = "Active S_Field_Of_View sur le joueur.";
-        else if (!vcam) probleme = "Le Position Composer doit appartenir à la Cinemachine Virtual Camera du joueur.";
-        else if (!vcam.Follow) probleme = "Assigne Follow sur la caméra virtuelle du joueur.";
-        else if (!dialogue) probleme = "Assigne Dialogue sur cette zone.";
-        var parcours = etapes;
-        if ((parcours == null || parcours.Length == 0) && cibleCamera)
-            parcours = new[] { new Etape { cibleCamera = cibleCamera, cibleLampe = cibleLampe, dialogueIndex = dialogueIndex } };
-        if (probleme == null && (parcours == null || parcours.Length == 0))
-            probleme = "Ajoute au moins une étape dans le tutoriel.";
-        if (probleme == null)
+        void Verifier(string element, bool ok, string detail)
         {
-            for (int i = 0; i < parcours.Length; i++)
-            {
-                var etape = parcours[i];
-                if (etape == null || !etape.cibleCamera)
-                    probleme = $"Étape {i + 1} : assigne la cible caméra.";
-                else if (!dialogue.CanPlay(etape.dialogueIndex))
-                    probleme = $"Étape {i + 1} : dialogue d’index {etape.dialogueIndex} indisponible sur {dialogue.name}.";
-                if (probleme != null) break;
-            }
+            string statut = ok ? "OK" : "ERREUR";
+            string message = $"[Tuto · {name}] {element} — {statut} — {detail}";
+    
+            if (ok)
+                Debug.Log(message, this);
+            else
+                Debug.LogWarning(message, this);
         }
-        if (probleme != null)
+    
+        if (!isActiveAndEnabled || actif || termine)
+            return;
+    
+        // Identifier le joueur qui entre dans la box.
+        controller = S_Camera_Controller.instance;
+        if (!controller)
         {
-            Debug.LogWarning(probleme, this);
+            Verifier("Contrôleur caméra", false, "S_Camera_Controller.instance est null.");
             return;
         }
+    
+        if (!controller.player)
+        {
+            Verifier("Joueur", false, "Le champ player du contrôleur caméra est vide.");
+            return;
+        }
+    
+        // Ignorer les colliders du décor et des autres personnages.
+        if (!other.transform.IsChildOf(controller.player))
+            return;
+    
+        Verifier("Joueur détecté", true,
+            $"{controller.player.name} est entré dans la box avec le collider {other.name}.");
+    
+        bool peutDemarrer = controller.CanStartTutorial;
+        Verifier("Autorisation du contrôleur", peutDemarrer,
+            $"CanStartTutorial = {peutDemarrer}.");
+    
+        // Vérifier les références nécessaires au tutoriel.
+        lampe = S_Field_Of_View.instance;
+    
+        bool brainOk = brain && brain.isActiveAndEnabled;
+        bool dialogueOk = dialogue != null;
+        bool lampeOk = lampe != null;
+        int nombreEtapes = etapes?.Length ?? 0;
+    
+        Verifier("Brain", brainOk,
+            !brain ? "Le champ Brain du trigger est vide."
+                   : $"{brain.name} | composant activé = {brain.enabled}, " +
+                     $"objet actif = {brain.gameObject.activeInHierarchy}.");
+    
+        Verifier("Dialogue", dialogueOk,
+            dialogue ? dialogue.name : "Le champ Dialogue du trigger est vide.");
+    
+        Verifier("Lampe du joueur", lampeOk,
+            lampe ? lampe.name : "S_Field_Of_View.instance est null.");
+    
+        Verifier("Liste des étapes", nombreEtapes > 0,
+            $"{nombreEtapes} étape(s) configurée(s).");
+    
+        bool configurationValide = brainOk && dialogueOk && lampeOk && nombreEtapes > 0;
+    
+        // Vérifier chaque étape avant de toucher à la caméra ou au joueur.
+        for (int i = 0; i < nombreEtapes; i++)
+        {
+            Etape e = etapes[i];
+            string prefixe = $"Étape {i + 1} (Élément {i})";
+    
+            if (e == null)
+            {
+                Verifier(prefixe, false, "L’entrée est vide dans la liste Étapes.");
+                configurationValide = false;
+                continue;
+            }
+    
+            bool planAssigne = e.plan != null;
+            Verifier($"{prefixe} / Plan assigné", planAssigne,
+                planAssigne ? e.plan.name : "Le champ Plan est vide.");
+    
+            if (planAssigne)
+            {
+                bool objetActif = e.plan.gameObject.activeInHierarchy;
+                bool cameraDesactivee = !e.plan.enabled;
+    
+                Verifier($"{prefixe} / GameObject actif", objetActif,
+                    objetActif ? $"{e.plan.name} est actif."
+                               : $"Vérifie que {e.plan.name} et ses parents sont actifs.");
+    
+                Verifier($"{prefixe} / Composant caméra désactivé", cameraDesactivee,
+                    cameraDesactivee ? $"{e.plan.name} est prête pour le trigger."
+                                     : $"Avant Play, décoche le composant Cinemachine Camera sur {e.plan.name}.");
+    
+                configurationValide &= objetActif && cameraDesactivee;
+            }
+            else
+            {
+                configurationValide = false;
+            }
+    
+            if (dialogueOk)
+            {
+                bool indexValide = dialogue.CanPlay(e.dialogueIndex);
+                Verifier($"{prefixe} / Dialogue", indexValide,
+                    $"{dialogue.name} → CanPlay({e.dialogueIndex}) = {indexValide}.");
+    
+                configurationValide &= indexValide;
+            }
+        }
+    
+        if (!peutDemarrer || !configurationValide)
+            return;
+    
+        // Masquer le HUD ne doit désactiver ni le dialogue ni le trigger.
         foreach (GameObject item in hud)
         {
-            if (item && (dialogue.transform.IsChildOf(item.transform) ||
-                transform.IsChildOf(item.transform)))
+            if (item && (transform.IsChildOf(item.transform) ||
+                         dialogue.transform.IsChildOf(item.transform)))
             {
-                Debug.LogWarning("Le HUD contient le dialogue ou le trigger.", this);
+                Verifier("HUD", false,
+                    $"{item.name} contient le trigger ou le dialogue. Retire cet objet de la liste Hud.");
                 return;
             }
         }
-
+    
+        // Tout est prêt : mémoriser les états avant de lancer la séquence.
         actif = true;
         controller.TutorialActive = true;
-        suiviInitial = vcam.Follow;
-        regardInitial = vcam.LookAt;
-        axeInitial = lampe.viewDirection;
-        dampingInitial = composer.Damping;
-        distanceInitiale = composer.CameraDistance;
-        tailleInitiale = vcam.m_Lens.OrthographicSize;
+    
         personnage = S_Character_Controller.instance;
         if (personnage)
         {
             pouvaitBouger = personnage.canMove;
             personnage.canMove = false;
         }
+    
+        axeInitial = lampe.viewDirection;
+        viseur = new GameObject("Direction lampe tutoriel").transform;
+        viseur.SetPositionAndRotation(lampe.ViewOrigin, Axe.rotation);
+        lampe.viewDirection = viseur;
+    
         etatHud = new bool[hud.Length];
         for (int i = 0; i < hud.Length; i++)
             etatHud[i] = hud[i] && hud[i].activeSelf;
+    
         for (int i = 0; i < hud.Length; i++)
-            if (hud[i]) hud[i].SetActive(false);
-
-        pivot = new GameObject("Suivi tutoriel").transform;
-        viseur = new GameObject("Direction lampe tutoriel").transform;
-        if (regardInitial) pivotRegard = new GameObject("Regard tutoriel").transform;
-        PlacerPivot(suiviInitial.position);
-        viseur.SetPositionAndRotation(lampe.ViewOrigin, Axe.rotation);
-        composer.Damping = Vector3.zero;
-        vcam.Follow = pivot;
-        if (pivotRegard) vcam.LookAt = pivotRegard;
-        lampe.viewDirection = viseur;
-        StartCoroutine(Sequence(parcours));
+        {
+            if (hud[i])
+                hud[i].SetActive(false);
+        }
+    
+        Verifier("Démarrage du tutoriel", true, $"Premier plan : {etapes[0].plan.name}.");
+        StartCoroutine(Sequence());
     }
 
     private Transform Axe => axeInitial ? axeInitial : lampe.transform;
 
-    private IEnumerator Sequence(Etape[] parcours)
+    private IEnumerator Sequence()
     {
-        int etapesLues = 0;
-        foreach (var etape in parcours)
+        int lues = 0;
+        foreach (Etape e in etapes)
         {
-            yield return DeplacerCamera(etape);
-            if (!etape.cibleCamera) break;
-
-            yield return OrienterLampe(etape);
-            if (!etape.cibleCamera || !dialogue || !dialogue.TryPlay(etape.dialogueIndex))
+            if (!e.plan) break;
+            if (planActif != e.plan)
             {
-                Debug.LogWarning($"Étape {etapesLues + 1} interrompue avant le dialogue.", this);
+                if (planActif) planActif.enabled = false;
+                planActif = e.plan;
+                planActif.enabled = true;
+                yield return AttendreTransition();
+            }
+            if (!brain || brain.ActiveVirtualCamera != e.plan)
+            {
+                Debug.LogWarning("Le Brain ne sélectionne pas ce plan. Vérifie sa priorité et son canal.", this);
                 break;
             }
 
+            yield return OrienterLampe(e.PointLampe);
+            if (!dialogue || !dialogue.TryPlay(e.dialogueIndex)) break;
             dialogueLance = true;
-            while (dialogue && dialogue.IsPlaying && etape.cibleCamera)
+            while (dialogue && dialogue.IsPlaying)
             {
-                PlacerPivot(etape.cibleCamera.position);
-                viseur.SetPositionAndRotation(lampe.ViewOrigin, Orientation(etape));
+                if (lampe) viseur.SetPositionAndRotation(lampe.ViewOrigin, Orientation(e.PointLampe));
                 yield return null;
             }
-            if (dialogue && dialogue.IsPlaying) dialogue.Close();
             dialogueLance = false;
-            if (!dialogue || !etape.cibleCamera) break;
-            etapesLues++;
+            if (!dialogue) break;
+            lues++;
         }
-        termine = etapesLues == parcours.Length;
-        yield return DeplacerCamera(null);
-        Restore();
+        termine = lues == etapes.Length;
+        if (planActif) planActif.enabled = false;
+        planActif = null;
+        yield return OrienterLampe(null);
+        yield return AttendreTransition();
+        Restaurer();
     }
 
-    private Quaternion Orientation(Etape etape)
+    private IEnumerator AttendreTransition()
     {
-        Transform point = etape.cibleLampe ? etape.cibleLampe : etape.cibleCamera;
+        // Laisse le Brain sélectionner la caméra lors de sa prochaine mise à jour.
+        yield return null;
+        yield return new WaitForEndOfFrame();
+        while (brain && brain.isActiveAndEnabled && brain.IsBlending) yield return null;
+    }
+
+    private Quaternion Orientation(Transform point)
+    {
+        if (!point) return Axe.rotation;
         Vector3 direction = point.position - lampe.ViewOrigin;
-        return direction.sqrMagnitude > 0.000001f
-            ? Quaternion.FromToRotation(Axe.forward, direction.normalized) * Axe.rotation
-            : Axe.rotation;
+        return direction.sqrMagnitude < 0.000001f ? Axe.rotation :
+            Quaternion.FromToRotation(Axe.forward, direction.normalized) * Axe.rotation;
     }
 
-    private void PlacerPivot(Vector3 position)
-    {
-        pivot.SetPositionAndRotation(position, suiviInitial.rotation);
-        if (pivotRegard && regardInitial)
-            pivotRegard.SetPositionAndRotation(regardInitial.position + position - suiviInitial.position,
-                regardInitial.rotation);
-    }
-
-    private IEnumerator DeplacerCamera(Etape etape)
-    {
-        bool retour = etape == null;
-        Vector3 depart = pivot.position;
-        Quaternion directionDepart = viseur.rotation;
-        float distanceDepart = composer.CameraDistance;
-        float tailleDepart = vcam.m_Lens.OrthographicSize;
-        float distanceFin = retour ? controller.NormalTutorialReturnDistance : Mathf.Max(0.1f, distanceInitiale * facteurZoom);
-        float tailleFin = retour ? tailleInitiale : tailleInitiale * facteurZoom;
-        float duree = Mathf.Max(0.01f, retour ? dureeRetour : dureeAller);
-        for (float temps = 0f; ; temps += Time.unscaledDeltaTime)
-        {
-            Transform cible = retour ? suiviInitial : etape.cibleCamera;
-            if (!cible || !suiviInitial || !lampe || !composer || !vcam) yield break;
-            float t = Mathf.SmoothStep(0f, 1f, temps / duree);
-            PlacerPivot(Vector3.Lerp(depart, cible.position, t));
-            composer.CameraDistance = Mathf.Lerp(distanceDepart, distanceFin, t);
-            vcam.m_Lens.OrthographicSize = Mathf.Lerp(tailleDepart, tailleFin, t);
-            viseur.SetPositionAndRotation(lampe.ViewOrigin,
-                retour ? Quaternion.Slerp(directionDepart, Axe.rotation, t) : directionDepart);
-            if (temps >= duree) yield break;
-            yield return null;
-        }
-    }
-
-    private IEnumerator OrienterLampe(Etape etape)
+    private IEnumerator OrienterLampe(Transform point)
     {
         Quaternion depart = viseur.rotation;
         float duree = Mathf.Max(0.01f, dureeLampe);
-        for (float temps = 0f; etape.cibleCamera; temps += Time.unscaledDeltaTime)
+        for (float temps = 0; lampe; temps += Time.unscaledDeltaTime)
         {
             float t = Mathf.SmoothStep(0f, 1f, temps / duree);
-            PlacerPivot(etape.cibleCamera.position);
-            viseur.SetPositionAndRotation(lampe.ViewOrigin, Quaternion.Slerp(depart, Orientation(etape), t));
+            viseur.SetPositionAndRotation(lampe.ViewOrigin, Quaternion.Slerp(depart, Orientation(point), t));
             if (temps >= duree) yield break;
             yield return null;
         }
@@ -218,38 +264,26 @@ public class Tutorial_Trigger : MonoBehaviour
     {
         if (!actif) return;
         StopAllCoroutines();
-        Restore();
+        Restaurer();
     }
 
-    private void Restore()
+    private void Restaurer()
     {
         actif = false;
+        if (planActif) planActif.enabled = false;
+        planActif = null;
         if (dialogueLance && dialogue) dialogue.Close();
         dialogueLance = false;
         if (lampe) lampe.viewDirection = axeInitial;
-        if (vcam)
-        {
-            vcam.Follow = suiviInitial;
-            if (pivotRegard) vcam.LookAt = regardInitial;
-            var lens = vcam.m_Lens;
-            lens.OrthographicSize = tailleInitiale;
-            vcam.m_Lens = lens;
-        }
-        if (composer)
-        {
-            composer.Damping = dampingInitial;
-            composer.CameraDistance = controller && termine ? controller.NormalTutorialReturnDistance : distanceInitiale;
-        }
+        if (viseur) Destroy(viseur.gameObject);
         if (controller)
         {
-            if (composer) controller.ResumeGameplayZoom(composer.CameraDistance);
+            if (controller.TutorialComposer)
+                controller.ResumeGameplayZoom(controller.TutorialComposer.CameraDistance);
             controller.TutorialActive = false;
         }
         if (personnage) personnage.canMove = pouvaitBouger;
         for (int i = 0; i < hud.Length; i++)
             if (hud[i]) hud[i].SetActive(etatHud[i]);
-        if (pivotRegard) Destroy(pivotRegard.gameObject);
-        if (pivot) Destroy(pivot.gameObject);
-        if (viseur) Destroy(viseur.gameObject);
     }
 }
