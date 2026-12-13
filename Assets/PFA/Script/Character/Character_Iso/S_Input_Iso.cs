@@ -26,16 +26,6 @@ public class S_Input_Iso : MonoBehaviour
         S_Field_Of_View.instance?.TriggerFlashLight();
     }
 
-    void FixedUpdate()
-    {
-        S_Character_Controller controller = S_Character_Controller.instance;
-        if (controller != null && !controller.UsesProceduralAnimation &&
-            (S_Camera_Controller.instance == null || !S_Camera_Controller.instance.robotMode))
-        {
-            controller.Movement();
-        }
-    }
-
     void OnTriggerEnter(Collider other)
     {
         if (other.gameObject.name == "Robot_Ally")

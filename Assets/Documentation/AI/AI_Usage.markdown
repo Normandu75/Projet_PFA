@@ -35,4 +35,4 @@ Outils d’IA et modes d’utilisation :
     - Mode d'utilisation : Les interrogations d’état et de disponibilité du Cloud sont attestées par les appels d’outils. Le skill cloud-environment-onboarding:setup a été demandé au début du fil.
 
 
-Aucun outil ou environnement autre que ceux présent n'ont été utilisés dans le cadre de ce projet. 
+Aucun outil ou environnement autre que ceux présents n'ont été utilisés dans le cadre de ce projet. 

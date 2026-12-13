@@ -55,11 +55,30 @@ public class InventoryManager : MonoBehaviour
 
     public bool AddItem(InventoryItem item, int amount = 1)
     {
-        if (item == null || amount <= 0)
+        if (item == null || amount <= 0 || item.maxStack <= 0)
+        return false;
+
+        long availableSpace = 0;
+
+        foreach (InventorySlotData slot in slots)
+        {
+            if (slot.IsEmpty)
+            {
+                availableSpace += item.maxStack;
+            }
+            else if (slot.item == item)
+            {
+                availableSpace += Mathf.Max(0, item.maxStack - slot.amount);
+            }
+
+            if (availableSpace >= amount)
+                break;
+        }
+
+        if (availableSpace < amount)
             return false;
 
         int remaining = amount;
-
         // 1. Remplir les stacks existants
         for (int i = 0; i < slots.Length; i++)
         {

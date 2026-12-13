@@ -38,7 +38,7 @@ public class S_HealthBar : MonoBehaviour
         if (Mathf.Max(0, currentHealth) < previousHealth)
             GetComponent<S_Procedural_Character_Animation>()?.PlayHit();
 
-        if (currentHealth < 0)
+        if (currentHealth <= 0)
         {
             currentHealth = 0;
             Dead();

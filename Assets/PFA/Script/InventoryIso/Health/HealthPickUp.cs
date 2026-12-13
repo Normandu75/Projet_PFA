@@ -37,8 +37,10 @@ public class HealthPickup : MonoBehaviour
         if (playerColliders.Count == 0)
             return;
 
-        if ((Gamepad.current != null && Gamepad.current.buttonSouth.wasPressedThisFrame) ||
-            (playerAnimation != null && Keyboard.current != null && Keyboard.current.vKey.wasPressedThisFrame))
+        if ((Gamepad.current != null &&
+        Gamepad.current.buttonSouth.wasPressedThisFrame) ||
+        (Keyboard.current != null &&
+         Keyboard.current.vKey.wasPressedThisFrame))
         {
             Pickup();
         }
@@ -77,8 +79,6 @@ public class HealthPickup : MonoBehaviour
 
     private void HidePickupPanel()
     {
-        playerAnimation = null;
-
         if (pickupPanel != null)
             pickupPanel.gameObject.SetActive(false);
     }
