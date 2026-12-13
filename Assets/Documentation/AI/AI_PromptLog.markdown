@@ -128,3 +128,40 @@ Prompt 38 : 09/12/2026
     - Vérification humaine : Le shader d'ombre ne s'appliquait pas aux éléments présent dans la liste. Le robot_ally pouvait de nouveau déverouiller les portes. L'objet demandée n'appliquait toujours pas le shader d'occlusion entre la caméra et le joueur. Après itérer plusieurs prompt, le problème du sahder d'occlusion était toujours d'actualité. J'ai demandé alors comment fonctionnait son système de shader de manière précise. J'ai compris alors que le mur ne possédait pas de collider, et qu'il utilisait les collider des objet pour le détecter. 
 
     Erreur 03 : L'une des principales limites rencontrée est le manque de compréhension du système d'occlusion généré par Codex. Il avait développé un système fonctionnel dans certaines situations, mais son fonctionnement n'avaient pas été suffisamment expliqués. Nous utilisions ainsi un système sans connaître son fonctionnement. L'absence de collider sur certains objets empêchait leur détection, alors que nous pensions initialement que le problème provenait directement de la création du système de shader d'occlusion. L'itération avec l'IA n'a pas permis d'identifier immédiatement cette cause. Après une analyse du Système que nous avons pu comprendre l'origine du problème. 
+
+----------------------------------------------------------------------------------------------------------
+
+AJOUT FEATURES TARDIVES 
+
+Prompt 63 et 64 : 11/12/2026
+
+    - Contexte : Le robot ally peut se déplacer tout seul autour du perosnnage pour lui donner un côté vivant.
+
+    - Objectif : Robot ally se déplace autour du personnage en évitant les objets quand le character_iso se déplace. 
+
+    - Niveau de réfléxion : High. 
+
+    - Prompt 63 :Quand le robot ally suis le personnage, peut tu faire en sorte que le robot ne rentre pas dans les objets wall, objet, etc et se déplace en arrière pour les éviter.
+
+    - Résultat : En suivi, le robot vérifie qu’il a la place de passer. Si un mur ou un objet bloque sa position devant le joueur, il recule vers une position libre, puis reprend sa place quand le passage se dégage.
+    Dans S_Robot_Follow_Player, tu peux régler la hauteur, la taille et la durée de la jauge, ainsi que les layers d’obstacles, le rayon de détection et la vitesse de suivi.
+    La compilation C# et les simulations d’évitement sont passées. La vérification visuelle en Play Mode  reste bloquée par la licence Unity du Cloud.
+    La logique des portes et la compilation des shaders ont été vérifiées hors Unity. Le Play Mode reste à  vérifier, car le Cloud ne dispose pas d’une licence Unity valide.
+
+    - Fichiers modifiés : 3
+
+    - Commit asocié : fca97fb
+
+    
+    -Prompt 64 : J'aimerais qu'il se déplace moins loin car cela ne fait pas naturel, il reste à proximité et tourne autour du character iso, dans un rayon plus petit. Utilise la nav mesh qu'on a dans le niveau pour le déplacer de maniére plus smooth. Et j'aimerais aussi que le personnage marche sur le sol, ça boite de collision ou quelque chose le fait léviter sur le sol.
+
+    - Résultat : Publié sur animation-procedurale. Commit fca97fb
+    Robot Ally — Il suit Character_Iso à 0,85 m par défaut. Il se déplace par petits arcs et utilise le   NavMesh existant pour contourner les obstacles sans s’éloigner. La distance et le lissage sont réglables  dans S_Robot_Follow_Player > Suivi à proximité.
+    Character_Iso — Son Rigidbody était verrouillé sur l’axe Y, ce qui le maintenait à sa hauteur de  départ. J’ai retiré ce verrouillage pour que la gravité le pose sur le sol.
+    La compilation C# et les simulations de suivi sont passées. Le fichier LVL_TUTO_HUGO et son NavMesh sont    intacts. Le rendu en Play Mode reste à vérifier, faute de licence Unity dans le Cloud.
+
+    - Fichiers modifiés : 3
+
+    - Commit asocié : 0e96939
+
+    Retour : La méthode Configure() récupère les références du joueur, de l’ancre et de la caméra isométrique. La méthode FindFollowWaypoint() recherche ensuite une position de suivi autour du joueur, en fonction de l’orientation de la caméra et du décalage latéral défini. Si la position souhaitée est obstruée, le script recherche des positions alternatives sur les côtés. L’architecture existante du Robot Ally, implémentée dans le script S_Robot_Follow_Player, a permis à Codex d’intégrer facilement le calcul des trajectoires sans nécessiter de refonte majeure du système.Cependant, cette architecture présente certaines limites. Le trajet calculé sur le NavMesh doit être physiquement praticable par le Robot Ally. La recherche d’une position de suivi adaptée peut ainsi devenir plus complexe dans les espaces étroits ou encombrés, notamment lorsque le joueur se trouve entre deux objets ou deux murs.
