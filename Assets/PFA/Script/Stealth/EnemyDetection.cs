@@ -7,8 +7,12 @@ public class EnemyDetection : MonoBehaviour
     [SerializeField] private float viewAngle = 70f;
     [SerializeField] private float viewDistance = 12f;
     [SerializeField, Tooltip("Layers des colliders qui bloquent la ligne de vue.")] private LayerMask obstacleMask;
+    
 
     private Transform player;
+
+    [SerializeField] private AudioSource detectionSound;
+    private bool playerWasDetected = false;
 
     public float ViewAngle => viewAngle;
     public float ViewDistance => viewDistance;
@@ -70,6 +74,12 @@ public class EnemyDetection : MonoBehaviour
         Vector3 sightPoint = GetPlayerSightPoint(target);
         if (!IsPointInCone(sightPoint) || !HasLineOfSight(sightPoint))
             return false;
+
+        if (!playerWasDetected)
+        {
+            detectionSound.Play();
+            playerWasDetected = true;
+        }
 
         playerPosition = target.position;
         return true;
