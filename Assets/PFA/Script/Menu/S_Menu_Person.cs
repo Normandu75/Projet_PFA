@@ -578,7 +578,6 @@ public class PersonaMenuGenerator : MonoBehaviour
         }
 
         VibrerManette(true);
-        Handheld.Vibrate();
 
         float duree = Mathf.Max(0.05f, dureeFeedbackIndisponible);
         float tempsEcoule = 0f;
