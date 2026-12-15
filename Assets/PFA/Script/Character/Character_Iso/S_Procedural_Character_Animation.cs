@@ -123,7 +123,7 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
         aim = Mathf.Lerp(aim, grenade != null && grenade.IsAiming && !robotMode && !inLocker ? 1f : 0f, blend);
 
         float time = movement.TurnTime;
-        Vector3 direction = movement.MovementDirection;
+        Vector3 direction = movement.SteeringDirection;
         bool lookingAhead = !robotMode && RecoilVelocity.sqrMagnitude <= 0.001f && direction.sqrMagnitude > 0.001f;
         float remainingYaw = lookingAhead ? Vector3.SignedAngle(transform.forward, direction, transform.up) : 0f;
         float settle = 1f - Mathf.SmoothStep(0f, 1f, (time - 0.30f) /
@@ -142,7 +142,7 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
         float clone = inLocker ? 0f : Gesture(cloneTime, CloneGestureDuration, 0.24f, 0.44f) * (1f - robot);
         float hit = Gesture(hitTime, HitDuration, 0.065f, 0.095f);
         S_Pushable_Crate crate = movement.PushedCrate;
-        bool tryingToPush = crate != null && lookingAhead;
+        bool tryingToPush = crate != null && movement.AllowsMovement && lookingAhead;
         blockedPushTime = tryingToPush && movement.PlanarSpeed < MinPushProgress
             ? Mathf.Min(blockedPushTime + dt, BlockedPushPoseTime)
             : 0f;

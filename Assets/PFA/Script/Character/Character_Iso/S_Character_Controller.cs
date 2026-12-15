@@ -107,11 +107,13 @@ public class S_Character_Controller : MonoBehaviour
     internal bool AllowsMovement => AcceptsGameplayInput && !IsAimingGrenade;
     private bool IsAimingGrenade => grenade != null && grenade.IsAiming;
 
-    public Vector3 MovementDirection
+    public Vector3 MovementDirection => IsAimingGrenade ? Vector3.zero : SteeringDirection;
+
+    internal Vector3 SteeringDirection
     {
         get
         {
-            if (!AllowsMovement || cam == null)
+            if (!AcceptsGameplayInput || cam == null)
                 return Vector3.zero;
 
             Vector3 forward = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
@@ -209,6 +211,14 @@ public class S_Character_Controller : MonoBehaviour
     void FixedUpdate()
     {
         Movement();
+        if (!IsAimingGrenade)
+            return;
+
+        Vector3 direction = SteeringDirection;
+        if (direction.sqrMagnitude > 0.001f)
+            TurnTowardsMovement(direction, Time.fixedDeltaTime);
+        else
+            TurnTime = TurnDuration;
     }
 
     public void run()
@@ -312,7 +322,8 @@ public class S_Character_Controller : MonoBehaviour
             {
                 PushedCrate = null;
                 PlanarSpeed = 0f;
-                TurnTime = TurnDuration;
+                if (!IsAimingGrenade)
+                    TurnTime = TurnDuration;
                 SetPlanarVelocity(Vector3.zero);
             }
             return;
