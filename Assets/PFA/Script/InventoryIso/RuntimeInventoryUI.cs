@@ -755,8 +755,8 @@ public class RuntimeInventoryUI : MonoBehaviour
 
         rect.anchoredPosition =
             new Vector2(
-                -125f,
-                220f
+                -122.7f,
+                158.3f
             );
 
         Image background =
