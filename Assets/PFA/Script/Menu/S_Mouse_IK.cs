@@ -1,7 +1,6 @@
 using System;
 using UnityEngine;
 using UnityEngine.Animations.Rigging;
-using UnityEngine.InputSystem;
 
 public class S_Mouse_IK : MonoBehaviour
 {
@@ -10,6 +9,9 @@ public class S_Mouse_IK : MonoBehaviour
     [SerializeField] private MultiAimConstraint headConstraint;
     [SerializeField, Range(0f, 60f)] private float maxVerticalAngle = 25f;
     [SerializeField, Min(0.1f)] private float trackingSpeed = 12f;
+    [Header("Correction d'orientation de la tête")]
+    [Tooltip("Décalage en degrés autour de Z, appliqué au suivi des boutons à la manette.")]
+    [SerializeField] private float correctionOrientationManetteZ;
 
     private Quaternion initialHeadRotation;
     private Vector3 initialConstraintOffset;
@@ -64,28 +66,31 @@ public class S_Mouse_IK : MonoBehaviour
 
     private void Update()
     {
-        Mouse mouse = Mouse.current;
-        if (mouse == null || Screen.height <= 0)
-        {
-            return;
-        }
-
-        Vector2 mousePosition = mouse.position.ReadValue();
-        float verticalPosition = targetCamera != null
-            ? targetCamera.ScreenToViewportPoint(mousePosition).y
-            : mousePosition.y / Screen.height;
-        targetPitch = (Mathf.Clamp01(verticalPosition) - 0.5f) * 2f * maxVerticalAngle;
         currentPitch = Mathf.Lerp(
             currentPitch,
             targetPitch,
             1f - Mathf.Exp(-trackingSpeed * Time.unscaledDeltaTime));
+        float orientationZ = currentPitch + correctionOrientationManetteZ;
 
         if (useMultiAimConstraint)
         {
             MultiAimConstraintData data = headConstraint.data;
-            data.offset = initialConstraintOffset + pitchOffsetAxis * currentPitch;
+            data.offset = initialConstraintOffset + pitchOffsetAxis * orientationZ;
             headConstraint.data = data;
         }
+    }
+
+    public void DefinirCibleManette(Vector2 positionEcran)
+    {
+        if (Screen.height <= 0)
+        {
+            return;
+        }
+
+        float verticalPosition = targetCamera != null
+            ? targetCamera.ScreenToViewportPoint(positionEcran).y
+            : positionEcran.y / Screen.height;
+        targetPitch = (Mathf.Clamp01(verticalPosition) - 0.5f) * 2f * maxVerticalAngle;
     }
 
     private void LateUpdate()
@@ -93,7 +98,9 @@ public class S_Mouse_IK : MonoBehaviour
         if (!useMultiAimConstraint && head != null)
         {
             head.localRotation = initialHeadRotation
-                * Quaternion.AngleAxis(currentPitch, Vector3.forward);
+                * Quaternion.AngleAxis(
+                    currentPitch + correctionOrientationManetteZ,
+                    Vector3.forward);
         }
     }
 
