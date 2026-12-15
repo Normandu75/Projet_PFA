@@ -2895,7 +2895,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8508478971833331995, guid: c3d4383dc25e61d45a76c5b4b697d6ef, type: 3}
       propertyPath: m_IsActive
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -9245,7 +9245,7 @@ Transform:
   m_GameObject: {fileID: 476736821}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: -34.65, y: 2.5310001, z: 9.24}
+  m_LocalPosition: {x: -34.85, y: -1.11, z: 7.63}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -9412,7 +9412,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5426957163010830551, guid: 5e5d8b9eb7e1c4747aab950c50374a1d, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -49.35585
+      value: -49.86
       objectReference: {fileID: 0}
     - target: {fileID: 5426957163010830551, guid: 5e5d8b9eb7e1c4747aab950c50374a1d, type: 3}
       propertyPath: m_LocalPosition.y
@@ -11125,10 +11125,6 @@ MonoBehaviour:
   quickSlotButtonSize: {x: 45, y: 45}
   quickSlotBackgroundColor: {r: 0.02, g: 0.12, b: 0.15, a: 0.02745098}
   quickSlotButtonIcon: {fileID: 21300000, guid: e38ff44999bcc3a42b429df80806c8d2, type: 3}
-  aimButtonIcon: {fileID: 21300000, guid: e0f5281884b93f14283163e9e86bddaf, type: 3}
-  aimButton: {x: 45, y: 45}
-  throwButtonIcon: {fileID: 21300000, guid: 083f924515e39954492f1b270a3586ef, type: 3}
-  throwButton: {x: 45, y: 45}
   centerSize: 300
   normalColor: {r: 0.0046777534, g: 0.37819475, b: 0.82641506, a: 0.96}
   selectedColor: {r: 0.05, g: 0.55, b: 1, a: 1}
