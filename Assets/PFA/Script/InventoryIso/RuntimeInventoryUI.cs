@@ -19,17 +19,7 @@ public class RuntimeInventoryUI : MonoBehaviour
     private Color quickSlotBackgroundColor = new Color(0.02f, 0.12f, 0.15f, 0.75f);
     [SerializeField]
     private Sprite quickSlotButtonIcon;
-    [SerializeField]
-    private Sprite aimButtonIcon;
-    [SerializeField]
-    private Vector2 aimButton = new Vector2(40f, 30f);
-    [SerializeField]
-    private Sprite throwButtonIcon;
-    [SerializeField]
-    private Vector2 throwButton = new Vector2(40f, 30f);
     private Image quickSlotButtonImage;
-    private Image aimButtonImage;
-    private Image throwButtonImage;
     [Header("Center")]
     [SerializeField]
     private float centerSize = 220f;
@@ -921,105 +911,6 @@ public class RuntimeInventoryUI : MonoBehaviour
                 -48f,
                 -48f
             );
-
-        // =====================================================
-        // LT - AIM BUTTON
-        // =====================================================
-
-        GameObject aimObject =
-            new GameObject("Aim Key");
-
-        aimObject.transform.SetParent(
-            quickSlotRoot.transform,
-            false
-        );
-
-        aimButtonImage =
-            aimObject.AddComponent<Image>();
-
-        aimButtonImage.sprite =
-            aimButtonIcon;
-
-        aimButtonImage.preserveAspect =
-            true;
-
-        aimButtonImage.raycastTarget =
-            false;
-
-        // Caché tant qu'aucune grenade n'est équipée.
-        aimButtonImage.enabled =
-            false;
-
-        RectTransform aimRect =
-            aimButtonImage.GetComponent<RectTransform>();
-
-        aimRect.anchorMin =
-            new Vector2(0.5f, 0.5f);
-
-        aimRect.anchorMax =
-            new Vector2(0.5f, 0.5f);
-
-        aimRect.pivot =
-            new Vector2(0.5f, 0.5f);
-
-        aimRect.sizeDelta = aimButton;
-
-        // LT À GAUCHE.
-        // Même emplacement que X.
-        aimRect.anchoredPosition =
-            new Vector2(
-                -48f,
-                -48f
-            );
-
-        // =====================================================
-        // RT - THROW BUTTON
-        // =====================================================
-
-        GameObject throwObject =
-            new GameObject("Throw Key");
-
-        throwObject.transform.SetParent(
-            quickSlotRoot.transform,
-            false
-        );
-
-        throwButtonImage =
-            throwObject.AddComponent<Image>();
-
-        throwButtonImage.sprite =
-            throwButtonIcon;
-
-        throwButtonImage.preserveAspect =
-            true;
-
-        throwButtonImage.raycastTarget =
-            false;
-
-        // Caché tant qu'aucune grenade n'est équipée.
-        throwButtonImage.enabled =
-            false;
-
-        RectTransform throwRect =
-            throwButtonImage.GetComponent<RectTransform>();
-
-        throwRect.anchorMin =
-            new Vector2(0.5f, 0.5f);
-
-        throwRect.anchorMax =
-            new Vector2(0.5f, 0.5f);
-
-        throwRect.pivot =
-            new Vector2(0.5f, 0.5f);
-
-        throwRect.sizeDelta = throwButton;
-
-        // RT À DROITE.
-        throwRect.anchoredPosition =
-            new Vector2(
-                48f,
-                -48f
-            );
     }
 
     // =========================================================
@@ -1370,12 +1261,6 @@ public class RuntimeInventoryUI : MonoBehaviour
             if (quickSlotButtonImage != null)
                 quickSlotButtonImage.enabled = false;
 
-            if (aimButtonImage != null)
-                aimButtonImage.enabled = false;
-
-            if (throwButtonImage != null)
-                throwButtonImage.enabled = false;
-
             return;
         }
 
@@ -1392,52 +1277,8 @@ public class RuntimeInventoryUI : MonoBehaviour
         quickAmount.text =
             "x" + amount;
 
-        // =====================================================
-        // GRENADE ?
-        // =====================================================
-
-        bool isGrenade =
-            item.itemType ==
-            InventoryItemType.Grenade;
-
-        // =====================================================
-        // X
-        //
-        // Soin / consommable / objet normal.
-        // Caché pour une grenade.
-        // =====================================================
-
         if (quickSlotButtonImage != null)
-        {
-            quickSlotButtonImage.enabled =
-                !isGrenade;
-        }
-
-        // =====================================================
-        // LT
-        //
-        // Toujours visible quand une grenade
-        // est équipée.
-        // =====================================================
-
-        if (aimButtonImage != null)
-        {
-            aimButtonImage.enabled =
-                isGrenade;
-        }
-
-        // =====================================================
-        // RT
-        //
-        // Toujours visible quand une grenade
-        // est équipée.
-        // =====================================================
-
-        if (throwButtonImage != null)
-        {
-            throwButtonImage.enabled =
-                isGrenade;
-        }
+            quickSlotButtonImage.enabled = item.itemType != InventoryItemType.Grenade;
     }
 
     // =========================================================
