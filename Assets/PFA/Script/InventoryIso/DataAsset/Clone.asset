@@ -20,5 +20,5 @@ MonoBehaviour:
   energyAmount: 25
   inventoryName: Clone
   inventoryDescription: Attire l'ennemi vers le clone.
-  inventoryAction: Objet
+  inventoryAction: "A pour \xE9quiper"
   grenadePrefab: {fileID: 0}

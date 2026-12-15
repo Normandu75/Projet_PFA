@@ -19,6 +19,6 @@ MonoBehaviour:
   healAmount: 0
   energyAmount: 100
   inventoryName: Batterie
-  inventoryDescription: Recharge l'énergie du robot allié.
-  inventoryAction: V pour ramasser
+  inventoryDescription: "Recharge l'\xE9nergie du robot alli\xE9."
+  inventoryAction: "A pour \xE9quiper"
   grenadePrefab: {fileID: 0}

@@ -20,5 +20,5 @@ MonoBehaviour:
   energyAmount: 25
   inventoryName: Soin
   inventoryDescription: 'Soigne 50% de vos HP. '
-  inventoryAction: Consomable
+  inventoryAction: "A pour \xE9quiper"
   grenadePrefab: {fileID: 0}
