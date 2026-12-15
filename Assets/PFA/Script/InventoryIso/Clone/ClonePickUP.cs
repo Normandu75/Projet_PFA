@@ -15,6 +15,8 @@ public class ClonePickUp : MonoBehaviour
 
     [SerializeField] private bool destroyAfterPickup = true;
 
+    [SerializeField] private AudioSource pickupAudio;
+
     private readonly HashSet<Collider> playerColliders = new HashSet<Collider>();
     private S_Procedural_Character_Animation playerAnimation;
 
@@ -100,6 +102,9 @@ public class ClonePickUp : MonoBehaviour
 
         if (added && playerAnimation != null)
             playerAnimation.PlayPickup(transform.position);
+
+        if (added && pickupAudio != null)
+            pickupAudio.Play();
 
         if (added && destroyAfterPickup)
         {
