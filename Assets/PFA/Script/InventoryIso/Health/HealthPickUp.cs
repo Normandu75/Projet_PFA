@@ -54,7 +54,7 @@ public class HealthPickup : MonoBehaviour
         {
             return;
         }
-
+           
         playerAnimation = other.GetComponentInParent<S_Procedural_Character_Animation>();
 
         if (pickupPanel != null)
@@ -93,12 +93,10 @@ public class HealthPickup : MonoBehaviour
             item,
             amount
         );
-
+         if (added && pickupAudio != null)
+            pickupAudio.Play();
         if (added && playerAnimation != null)
             playerAnimation.PlayPickup(transform.position);
-
-        if (added && pickupAudio != null)
-            pickupAudio.Play();
 
         if (added && destroyAfterPickup)
             Destroy(gameObject);
