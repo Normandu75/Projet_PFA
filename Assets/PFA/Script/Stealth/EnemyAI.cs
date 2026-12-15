@@ -123,6 +123,8 @@ public class EnemyAI : MonoBehaviour
     // VARIABLES INTERNES
     // =====================================================================
     private NavMeshAgent _agent;
+    private bool applyAgentPosition;
+    private bool stoppedAtDoor;
     private Rigidbody _body;
     private EnemyDetection _detection;
     private EnemyState _state = EnemyState.Roaming;
@@ -152,12 +154,22 @@ public class EnemyAI : MonoBehaviour
     }
     private void OnEnable()
     {
+        applyAgentPosition = _agent.updatePosition;
+        if (applyAgentPosition)
+            _agent.updatePosition = false;
+
         EnemyManager.Instance?.Register(this);
     }
     private void OnDisable()
     {
         EnemyManager.Instance?.Unregister(this);
         StopBehaviourRoutine();
+        if (applyAgentPosition && _agent != null)
+        {
+            if (_agent.isOnNavMesh)
+                _agent.nextPosition = transform.position;
+            _agent.updatePosition = true;
+        }
         if (detectionSliderCanvas != null)
             detectionSliderCanvas.alpha = 0f;
     }
@@ -182,6 +194,7 @@ public class EnemyAI : MonoBehaviour
 
     private void Update()
     {
+        UpdateAgentPosition();
         attackCooldownTimer = Mathf.Max(0f, attackCooldownTimer - Time.deltaTime);
         if (HasActiveDecoy)
             return;
@@ -215,6 +228,23 @@ public class EnemyAI : MonoBehaviour
         }
 
         UpdateDetectionBar();
+    }
+
+    private void UpdateAgentPosition()
+    {
+        stoppedAtDoor = false;
+        if (!applyAgentPosition || !_agent.isOnNavMesh)
+            return;
+
+        stoppedAtDoor = S_Enemy_Door_Blocker.TryLimitStep(
+            transform.position, _agent.nextPosition, _agent, out Vector3 position);
+        if (stoppedAtDoor)
+        {
+            _agent.nextPosition = position;
+            _agent.velocity = Vector3.zero;
+        }
+
+        transform.position = position;
     }
 
     private void LateUpdate()
@@ -338,7 +368,7 @@ public class EnemyAI : MonoBehaviour
                     );
                     break;
                 }
-                if (_agent.remainingDistance <=
+                if (stoppedAtDoor || _agent.remainingDistance <=
                     _agent.stoppingDistance + 0.15f)
                 {
                     break;
@@ -601,7 +631,7 @@ public class EnemyAI : MonoBehaviour
 
     private bool ReachedInvestigationPoint()
     {
-        return !_agent.isOnNavMesh || (!_agent.pathPending &&
+        return stoppedAtDoor || !_agent.isOnNavMesh || (!_agent.pathPending &&
             (!_agent.hasPath || _agent.remainingDistance <= _agent.stoppingDistance + 0.15f));
     }
 

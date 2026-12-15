@@ -423,6 +423,7 @@ GameObject:
   - component: {fileID: 5378455854431002747}
   - component: {fileID: 1599019133538967107}
   - component: {fileID: 8719564678027494275}
+  - component: {fileID: 2288121917653597270}
   m_Layer: 10
   m_Name: Panneau coulissant
   m_TagString: Untagged
@@ -550,3 +551,15 @@ Rigidbody:
   m_Interpolate: 1
   m_Constraints: 112
   m_CollisionDetection: 3
+--- !u!114 &2288121917653597270
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6571419423604961611}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6b6d376d38504f4fbc03637386baa11e, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::S_Enemy_Door_Blocker

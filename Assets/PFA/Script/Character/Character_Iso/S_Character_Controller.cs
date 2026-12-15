@@ -100,7 +100,9 @@ public class S_Character_Controller : MonoBehaviour
     public S_Pushable_Crate PushedCrate { get; private set; }
     public Vector3 PushSurfaceNormal => pushSurfaceNormal;
     private PlayerStealth stealth;
-    private bool AllowsMovement => canMove && (stealth == null || !stealth.ControlsLocked);
+    internal bool InventoryWheelOpen { get; set; }
+    internal bool AllowsMovement =>
+        canMove && !InventoryWheelOpen && (stealth == null || !stealth.ControlsLocked);
 
     public Vector3 MovementDirection
     {
@@ -306,7 +308,7 @@ public class S_Character_Controller : MonoBehaviour
             return;
         }
 
-        if (!canMove || cam == null)
+        if (!AllowsMovement || cam == null)
             return;
 
         Vector3 cameraForward = cam.transform.forward;
@@ -347,7 +349,7 @@ public class S_Character_Controller : MonoBehaviour
     {
         float dt = Time.fixedDeltaTime;
         PushedCrate = null;
-        if (!canMove || cam == null)
+        if (!AllowsMovement || cam == null)
         {
             PlanarSpeed = 0f;
             TurnTime = TurnDuration;
