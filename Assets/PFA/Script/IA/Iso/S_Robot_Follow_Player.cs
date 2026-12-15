@@ -165,11 +165,12 @@ public class S_Robot_Follow_Player : MonoBehaviour
 
         SetEnergyBar(energyBar, false, 0f);
         SetEnergyBar(worldEnergyBar, false, 0f);
+        energyOverlay?.Dispose();
+        energyOverlay = null;
     }
 
     private void OnDestroy()
     {
-        energyOverlay?.Dispose();
         if (spawnedWorldCanvas != null)
             Destroy(spawnedWorldCanvas.gameObject);
         if (spawnedScreenBar != null)
@@ -374,11 +375,6 @@ public class S_Robot_Follow_Player : MonoBehaviour
         if (spawnedWorldCanvas.gameObject.scene != gameObject.scene)
             SceneManager.MoveGameObjectToScene(spawnedWorldCanvas.gameObject, gameObject.scene);
         worldEnergyBar = spawnedWorldCanvas.GetComponentInChildren<Scrollbar>(true);
-
-        Camera camera = Camera.main;
-        worldEnergyCanvas.worldCamera = camera;
-        if (camera != null && camera.TryGetComponent(out S_Robot_Vision vision) && vision.isActiveAndEnabled)
-            energyOverlay = new WorldCanvasOverlay(camera, new[] { worldEnergyCanvas });
     }
 
     private static void PlaceEnergyBarUnderHealth(Scrollbar bar, Slider healthBar)
@@ -422,18 +418,36 @@ public class S_Robot_Follow_Player : MonoBehaviour
         float charge = batteryDuration > 0f ? Mathf.Clamp01(energy / batteryDuration) : 0f;
 
         if (showWorldBar)
-        {
-            Transform anchor = worldEnergyCanvas.transform;
-            anchor.position = transform.position + worldEnergyOffset;
-            if (spawnedWorldCanvas != null)
-                anchor.localScale = Vector3.one * worldEnergyScale;
-            Camera camera = Camera.main;
-            if (camera != null)
-                anchor.rotation = camera.transform.rotation;
-        }
+            UpdateWorldEnergyAnchor();
 
         SetEnergyBar(energyBar, showScreenBar, charge);
         SetEnergyBar(worldEnergyBar, showWorldBar, charge);
+    }
+
+    private void UpdateWorldEnergyAnchor()
+    {
+        Transform anchor = worldEnergyCanvas.transform;
+        anchor.position = transform.position + worldEnergyOffset;
+        if (spawnedWorldCanvas != null)
+            anchor.localScale = Vector3.one * worldEnergyScale;
+
+        Camera camera = Camera.main;
+        if (energyOverlay != null && energyOverlay.ProjectionCamera != camera)
+        {
+            energyOverlay.Dispose();
+            energyOverlay = null;
+        }
+
+        if (camera == null)
+            return;
+
+        anchor.rotation = camera.transform.rotation;
+        if (energyOverlay == null && worldEnergyCanvas.renderMode == RenderMode.WorldSpace)
+        {
+            // La jauge créée à l'exécution doit passer au-dessus du masque de vision.
+            worldEnergyCanvas.worldCamera = camera;
+            energyOverlay = new WorldCanvasOverlay(camera, new[] { worldEnergyCanvas });
+        }
     }
 
     private static void SetEnergyBar(Scrollbar bar, bool visible, float charge)

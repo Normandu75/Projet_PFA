@@ -17,6 +17,8 @@ internal sealed class WorldCanvasOverlay : IDisposable
     private readonly GameObject overlay;
     private readonly List<Panel> panels = new List<Panel>();
 
+    internal Camera ProjectionCamera => camera;
+
     public WorldCanvasOverlay(Camera camera, IEnumerable<Canvas> canvases)
     {
         this.camera = camera;

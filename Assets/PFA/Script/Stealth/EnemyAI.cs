@@ -125,7 +125,6 @@ public class EnemyAI : MonoBehaviour
     private NavMeshAgent _agent;
     private bool applyAgentPosition;
     private bool stoppedAtDoor;
-    private Rigidbody _body;
     private EnemyDetection _detection;
     private EnemyState _state = EnemyState.Roaming;
     private Transform _chaseTarget;
@@ -146,7 +145,12 @@ public class EnemyAI : MonoBehaviour
     {
         _agent = GetComponent<NavMeshAgent>();
         _defaultStoppingDistance = _agent.stoppingDistance;
-        _body = GetComponent<Rigidbody>();
+        if (TryGetComponent(out Rigidbody body))
+        {
+            // Le NavMesh pilote la pose, y compris pendant la fermeture d'une porte.
+            body.useGravity = false;
+            body.isKinematic = true;
+        }
         _detection = GetComponent<EnemyDetection>();
         flashlightTargets = GetComponentsInChildren<Collider>(true);
         if (alertLaunchPoint == null)
@@ -540,7 +544,7 @@ public class EnemyAI : MonoBehaviour
     private void BeginChase(Transform player)
     {
         PlayerStealth cover = _detection.PlayerCover;
-        if (cover != null && cover.IsHidden)
+        if ((cover != null && cover.IsHidden) || S_Enemy_Door_Blocker.Separates(transform.position, player.position))
             return;
 
         _chaseTarget = player;
@@ -1013,26 +1017,6 @@ public class EnemyAI : MonoBehaviour
 
     }
 
-    private void OnCollisionEnter(Collision other)
-
-    {
-
-        if (other.gameObject.CompareTag("Player") && _body != null)
-
-            _body.isKinematic = true;
-
-    }
-
-    private void OnCollisionExit(Collision other)
-
-    {
-
-        if (other.gameObject.CompareTag("Player") && _body != null)
-
-            _body.isKinematic = false;
-
-    }
-
     // =====================================================================
 
     // CLONE
@@ -1259,7 +1243,9 @@ public class EnemyAI : MonoBehaviour
         float distance = Vector3.Distance(transform.position, player.position);
         Vector3 sightPoint = _detection.GetPlayerSightPoint(player);
         bool inCone = _detection.IsPointInCone(sightPoint);
-        if ((distance > radius && (!detectBeyondProximity || !inCone)) || !_detection.HasLineOfSight(sightPoint))
+        if ((distance > radius && (!detectBeyondProximity || !inCone)) ||
+            S_Enemy_Door_Blocker.Separates(transform.position, player.position) ||
+            !_detection.HasLineOfSight(sightPoint))
             return 0f;
 
         float distanceWeight = Mathf.Lerp(1.35f, 0.75f, Mathf.InverseLerp(0f, radius, distance));
