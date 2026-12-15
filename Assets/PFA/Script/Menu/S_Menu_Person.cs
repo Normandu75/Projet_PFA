@@ -63,11 +63,11 @@ public class PersonaMenuGenerator : MonoBehaviour
     [Tooltip("Élément 0 : JOUER, 1 : OPTIONS, 2 : CRÉDITS, 3 : QUITTER.")]
     public List<TMP_FontAsset> policesBoutons = new List<TMP_FontAsset> { null, null, null, null };
 
-    [Header("Aperçu Options / Crédits")]
-    [SerializeField] private Transform positionCameraOptionsCredits;
-    [SerializeField, Min(0.01f)] private float dureeDeplacementCamera = 1f;
-    [SerializeField] private GameObject imageCaArrive;
-    [SerializeField] private GameObject imageEncore;
+    [Header("Feedback des boutons indisponibles")]
+    [SerializeField] private Color couleurBoutonIndisponible = new Color(1f, 0.18f, 0.18f, 1f);
+    [SerializeField] private Color couleurBoutonDisponible = new Color(0.18f, 1f, 0.18f, 1f);
+    [SerializeField, Min(0.05f)] private float dureeFeedbackIndisponible = 0.35f;
+    [SerializeField, Min(0f)] private float amplitudeVibrationBouton = 8f;
 
     [Header("Orientation manette")]
     [Tooltip("L'objet tourne uniquement autour de son axe local X.")]
@@ -90,8 +90,7 @@ public class PersonaMenuGenerator : MonoBehaviour
     private float prochaineNavigationManette;
     private float progressionTransitionClic;
     private bool chargementSceneDemarre;
-    private string premierBoutonOptionsCreditsClique;
-    private bool conserverImagesOptionsCredits;
+    private bool feedbackActionEnCours;
     private S_Mouse_IK suiviTeteMenu;
 
     [ContextMenu("Appliquer le menu principal (4 boutons)")]
@@ -215,7 +214,7 @@ public class PersonaMenuGenerator : MonoBehaviour
         groupesCanvas.Clear();
         echellesDepartClic.Clear();
         transparencesDepartClic.Clear();
-        indexBoutonManette = -1;
+        indexBoutonManette = rectsBoutons.Count > 0 ? 0 : -1;
         indexBoutonSelectionne = -1;
         prochaineNavigationManette = 0f;
         progressionTransitionClic = 0f;
@@ -341,6 +340,26 @@ public class PersonaMenuGenerator : MonoBehaviour
             }
         }
 
+        indexBoutonManette = rectsBoutons.Count > 0 ? 0 : -1;
+        for (int i = 0; i < rectsBoutons.Count; i++)
+        {
+            RectTransform rect = rectsBoutons[i];
+            if (rect != null)
+            {
+                rect.localScale = Vector3.one * (i == indexBoutonManette
+                    ? agrandissementAuSurvol
+                    : reductionDesAutresBoutons);
+            }
+
+            CanvasGroup groupeCanvas = i < groupesCanvas.Count ? groupesCanvas[i] : null;
+            if (groupeCanvas != null)
+            {
+                groupeCanvas.alpha = i == indexBoutonManette ? 1f : 0f;
+            }
+        }
+
+        OrienterTeteVersBoutonManette();
+        OrienterObjetVersBoutonManette();
         MemoriserConfiguration();
     }
 
@@ -455,40 +474,32 @@ public class PersonaMenuGenerator : MonoBehaviour
 
     private void SelectionnerBouton(int index)
     {
-        if (indexBoutonSelectionne >= 0)
-        {
-            return;
-        }
-
         if (index < 0 || index >= rectsBoutons.Count)
         {
             return;
         }
 
         string nomBouton = rectsBoutons[index].gameObject.name;
-        bool afficherApercuCamera = nomBouton == "OPTIONS" || nomBouton == "CRÉDITS";
-        Transform cibleCamera = positionCameraOptionsCredits;
-        Camera cameraMenu = null;
-
-        if (afficherApercuCamera)
+        if (nomBouton == "OPTIONS" || nomBouton == "CRÉDITS")
         {
-            if (cibleCamera == null)
-            {
-                GameObject objetPositionCamera = GameObject.Find("Cam_Pos_1");
-                if (objetPositionCamera != null)
-                {
-                    cibleCamera = objetPositionCamera.transform;
-                }
-            }
+            StartCoroutine(FeedbackBoutonIndisponible(index));
+            return;
+        }
 
-            cameraMenu = Camera.main;
-            if (cibleCamera == null || cameraMenu == null)
+        if (nomBouton == "JOUER" || nomBouton == "QUITTER")
+        {
+            if (feedbackActionEnCours || indexBoutonSelectionne >= 0)
             {
-                Debug.LogError(
-                    "Impossible d'afficher l'aperçu : Cam_Pos_1 ou la caméra principale est introuvable.",
-                    this);
                 return;
             }
+
+            StartCoroutine(FeedbackBoutonDisponible(index));
+            return;
+        }
+
+        if (indexBoutonSelectionne >= 0)
+        {
+            return;
         }
 
         indexBoutonSelectionne = index;
@@ -508,107 +519,132 @@ public class PersonaMenuGenerator : MonoBehaviour
             }
         }
 
-        if (afficherApercuCamera)
-        {
-            if (string.IsNullOrEmpty(premierBoutonOptionsCreditsClique))
-            {
-                premierBoutonOptionsCreditsClique = nomBouton;
-            }
-            else if (premierBoutonOptionsCreditsClique != nomBouton)
-            {
-                conserverImagesOptionsCredits = true;
-            }
-
-            if (imageCaArrive == null)
-            {
-                Debug.LogError("L'image de scène Ca arrive n'est pas assignée.", this);
-            }
-
-            if (conserverImagesOptionsCredits && imageEncore == null)
-            {
-                Debug.LogError("L'image de scène Encore n'est pas assignée.", this);
-            }
-
-            StartCoroutine(RevenirCameraApresApercu(cameraMenu.transform, cibleCamera));
-        }
     }
 
-    private IEnumerator RevenirCameraApresApercu(Transform cameraMenu, Transform cibleCamera)
+    private IEnumerator FeedbackBoutonIndisponible(int index)
     {
-        Vector3 positionInitiale = cameraMenu.position;
-        Quaternion rotationInitiale = cameraMenu.rotation;
-
-        if (imageCaArrive != null)
-        {
-            imageCaArrive.SetActive(true);
-        }
-
-        if (conserverImagesOptionsCredits && imageEncore != null)
-        {
-            imageEncore.SetActive(true);
-        }
-
-        if (imageCaArrive != null || (conserverImagesOptionsCredits && imageEncore != null))
-        {
-            yield return null;
-        }
-
-        yield return DeplacerCamera(cameraMenu, cibleCamera.position, cibleCamera.rotation);
-
-        yield return new WaitForSecondsRealtime(5f);
-
-        yield return DeplacerCamera(cameraMenu, positionInitiale, rotationInitiale);
-
-        if (!conserverImagesOptionsCredits && imageCaArrive != null)
-        {
-            imageCaArrive.SetActive(false);
-        }
-
-        for (int i = 0; i < groupesCanvas.Count; i++)
-        {
-            CanvasGroup groupeCanvas = groupesCanvas[i];
-            if (groupeCanvas != null)
-            {
-                groupeCanvas.alpha = 1f;
-                groupeCanvas.blocksRaycasts = true;
-            }
-        }
-
-        indexBoutonSelectionne = -1;
-        indexBoutonManette = -1;
-        prochaineNavigationManette = 0f;
-        progressionTransitionClic = 0f;
-        echellesDepartClic.Clear();
-        transparencesDepartClic.Clear();
-    }
-
-    private IEnumerator DeplacerCamera(
-        Transform cameraMenu,
-        Vector3 positionCible,
-        Quaternion rotationCible)
-    {
-        if (cameraMenu == null)
+        if (index < 0 || index >= rectsBoutons.Count)
         {
             yield break;
         }
 
-        Vector3 positionDepart = cameraMenu.position;
-        Quaternion rotationDepart = cameraMenu.rotation;
-        float duree = Mathf.Max(0.01f, dureeDeplacementCamera);
-        float tempsEcoule = 0f;
+        yield return FeedbackBouton(index, couleurBoutonIndisponible);
+    }
 
+    private IEnumerator FeedbackBoutonDisponible(int index)
+    {
+        if (index < 0 || index >= rectsBoutons.Count)
+        {
+            yield break;
+        }
+
+        feedbackActionEnCours = true;
+        yield return FeedbackBouton(index, couleurBoutonDisponible);
+
+        string nomBouton = rectsBoutons[index].gameObject.name;
+        feedbackActionEnCours = false;
+
+        if (nomBouton == "JOUER")
+        {
+            SelectionnerBoutonApresFeedback(index);
+        }
+        else if (nomBouton == "QUITTER")
+        {
+            Application.Quit();
+        }
+    }
+
+    private IEnumerator FeedbackBouton(int index, Color couleurFeedback)
+    {
+        RectTransform rect = rectsBoutons[index];
+        if (rect == null)
+        {
+            yield break;
+        }
+
+        Image image = rect.GetComponent<Image>();
+        TMP_Text texte = rect.GetComponentInChildren<TMP_Text>();
+        Color couleurImageInitiale = image != null ? image.color : Color.white;
+        Color couleurTexteInitiale = texte != null ? texte.color : Color.white;
+        Vector2 positionInitiale = rect.anchoredPosition;
+
+        if (image != null)
+        {
+            image.color = couleurFeedback;
+        }
+        if (texte != null)
+        {
+            texte.color = couleurFeedback;
+        }
+
+        VibrerManette(true);
+        Handheld.Vibrate();
+
+        float duree = Mathf.Max(0.05f, dureeFeedbackIndisponible);
+        float tempsEcoule = 0f;
         while (tempsEcoule < duree)
         {
             tempsEcoule += Time.unscaledDeltaTime;
-            float progression = Mathf.Clamp01(tempsEcoule / duree);
-            float progressionLisse = Mathf.SmoothStep(0f, 1f, progression);
-            cameraMenu.SetPositionAndRotation(
-                Vector3.Lerp(positionDepart, positionCible, progressionLisse),
-                Quaternion.Slerp(rotationDepart, rotationCible, progressionLisse));
+            float attenuation = 1f - Mathf.Clamp01(tempsEcoule / duree);
+            float oscillation = Mathf.Sin(tempsEcoule * 70f);
+            rect.anchoredPosition = positionInitiale
+                + new Vector2(oscillation * amplitudeVibrationBouton * attenuation, 0f);
             yield return null;
         }
 
-        cameraMenu.SetPositionAndRotation(positionCible, rotationCible);
+        rect.anchoredPosition = positionInitiale;
+        VibrerManette(false);
+
+        if (image != null)
+        {
+            image.color = couleurImageInitiale;
+        }
+        if (texte != null)
+        {
+            texte.color = couleurTexteInitiale;
+        }
+    }
+
+    private void SelectionnerBoutonApresFeedback(int index)
+    {
+        if (indexBoutonSelectionne >= 0)
+        {
+            return;
+        }
+
+        indexBoutonSelectionne = index;
+        progressionTransitionClic = 0f;
+        echellesDepartClic.Clear();
+        transparencesDepartClic.Clear();
+
+        for (int i = 0; i < rectsBoutons.Count; i++)
+        {
+            echellesDepartClic.Add(rectsBoutons[i] != null ? rectsBoutons[i].localScale : Vector3.one);
+            transparencesDepartClic.Add(groupesCanvas[i] != null ? groupesCanvas[i].alpha : 1f);
+
+            if (groupesCanvas[i] != null)
+            {
+                groupesCanvas[i].blocksRaycasts = false;
+            }
+        }
+    }
+
+    private void VibrerManette(bool vibrer)
+    {
+        Gamepad manette = Gamepad.current;
+        if (manette == null)
+        {
+            return;
+        }
+
+        if (vibrer)
+        {
+            manette.SetMotorSpeeds(0.35f, 0.8f);
+        }
+        else
+        {
+            manette.SetMotorSpeeds(0f, 0f);
+        }
     }
 
     private void GererNavigationManette()
@@ -755,7 +791,14 @@ public class PersonaMenuGenerator : MonoBehaviour
                 }
 
                 bool boutonSelectionne = i == indexBoutonSelectionne;
-                float facteurFinal = boutonSelectionne ? agrandissementAuClic : echelleFinaleDesAutres;
+                string nomBoutonSelectionne = rectsBoutons[indexBoutonSelectionne].gameObject.name;
+                bool agrandirBoutonSelectionne =
+                    boutonSelectionne
+                    && nomBoutonSelectionne != "JOUER"
+                    && nomBoutonSelectionne != "QUITTER";
+                float facteurFinal = agrandirBoutonSelectionne
+                    ? agrandissementAuClic
+                    : boutonSelectionne ? 1f : echelleFinaleDesAutres;
                 rect.localScale = Vector3.Lerp(
                     echellesDepartClic[i],
                     Vector3.one * facteurFinal,
