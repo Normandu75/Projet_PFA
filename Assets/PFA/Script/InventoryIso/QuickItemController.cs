@@ -13,28 +13,29 @@ public class QuickItemController : MonoBehaviour
     [Header("Clone")]
     [SerializeField] private PlayerDecoyAbility playerDecoyAbility;
 
-    private int cloneSlotIndex = -1;
-    private DecoyClone activeClone;
+    private S_Character_Controller character;
     private Coroutine pendingClone;
+
+    private void Awake()
+    {
+        character = GetComponent<S_Character_Controller>();
+        if (healthBar == null)
+            healthBar = GetComponent<S_HealthBar>();
+        if (playerDecoyAbility == null)
+            playerDecoyAbility = GetComponent<PlayerDecoyAbility>();
+    }
+
+    private bool CanUseItem =>
+        (character == null || character.AllowsMovement) &&
+        (S_Camera_Controller.instance == null || !S_Camera_Controller.instance.robotMode) &&
+        (PlayerStealth.Instance == null || !PlayerStealth.Instance.ControlsLocked);
 
     private void Update()
     {
         InventoryManager inventory = InventoryManager.Instance;
 
-        if (inventory == null)
+        if (inventory == null || !CanUseItem)
             return;
-
-        // Le clone a disparu : retirer 1 objet.
-        if (cloneSlotIndex >= 0 && activeClone == null)
-        {
-            FinishClone(inventory);
-        }
-
-        if ((S_Camera_Controller.instance != null && S_Camera_Controller.instance.robotMode) ||
-            (PlayerStealth.Instance != null && PlayerStealth.Instance.ControlsLocked))
-        {
-            return;
-        }
 
         InventoryItem quickItem = inventory.GetQuickItem();
 
@@ -66,7 +67,7 @@ public class QuickItemController : MonoBehaviour
                 break;
 
             case InventoryItemType.Clone:
-                UseClone(inventory);
+                UseClone(inventory, quickItem);
                 break;
 
             case InventoryItemType.Battery:
@@ -111,12 +112,12 @@ public class QuickItemController : MonoBehaviour
             inventory.RemoveQuickItem();
     }
 
-    private void UseClone(InventoryManager inventory)
+    private void UseClone(InventoryManager inventory, InventoryItem item)
     {
         if (inventory.GetQuickItemAmount() <= 0)
             return;
 
-        if (pendingClone != null || cloneSlotIndex >= 0 || DecoyClone.IsActive)
+        if (pendingClone != null || DecoyClone.IsActive)
             return;
 
         if (playerDecoyAbility == null)
@@ -134,11 +135,11 @@ public class QuickItemController : MonoBehaviour
         if (animation != null && animation.isActiveAndEnabled)
         {
             animation.PlayCloneGesture();
-            pendingClone = StartCoroutine(ActivateAtWristContact(inventory, slotIndex, inventory.GetQuickItem()));
+            pendingClone = StartCoroutine(ActivateAtWristContact(inventory, slotIndex, item));
             return;
         }
 
-        ActivateClone(slotIndex);
+        ActivateClone(inventory, slotIndex, item);
     }
 
     private IEnumerator ActivateAtWristContact(InventoryManager inventory, int slotIndex, InventoryItem item)
@@ -146,22 +147,22 @@ public class QuickItemController : MonoBehaviour
         yield return new WaitForSeconds(S_Procedural_Character_Animation.CloneWristContactTime);
         pendingClone = null;
 
-        if (inventory == null || inventory.QuickSlotIndex != slotIndex ||
-            (S_Camera_Controller.instance != null && S_Camera_Controller.instance.robotMode))
+        if (inventory == null || inventory.QuickSlotIndex != slotIndex || !CanUseItem)
             yield break;
 
         InventorySlotData slot = inventory.GetSlot(slotIndex);
         if (slot != null && !slot.IsEmpty && slot.item == item)
-            ActivateClone(slotIndex);
+            ActivateClone(inventory, slotIndex, item);
     }
 
-    private void ActivateClone(int slotIndex)
+    private void ActivateClone(InventoryManager inventory, int slotIndex, InventoryItem item)
     {
         if (playerDecoyAbility == null || !playerDecoyAbility.ActivateClone())
             return;
 
-        activeClone = playerDecoyAbility.ActiveClone;
-        cloneSlotIndex = slotIndex;
+        CloneInventoryConsumption consumption =
+            playerDecoyAbility.ActiveClone.gameObject.AddComponent<CloneInventoryConsumption>();
+        consumption.Initialize(inventory, slotIndex, item);
     }
 
     private void OnDisable()
@@ -171,29 +172,5 @@ public class QuickItemController : MonoBehaviour
 
         StopCoroutine(pendingClone);
         pendingClone = null;
-    }
-
-    private void FinishClone(InventoryManager inventory)
-    {
-        int slotIndex = cloneSlotIndex;
-
-        cloneSlotIndex = -1;
-        activeClone = null;
-
-        InventorySlotData slot = inventory.GetSlot(slotIndex);
-
-        if (slot == null ||
-            slot.IsEmpty ||
-            slot.item == null ||
-            slot.item.itemType != InventoryItemType.Clone)
-        {
-            Debug.LogWarning(
-                "Clone terminé : objet introuvable dans le slot."
-            );
-            return;
-        }
-
-        // Décrémente avec ton InventoryManager existant.
-        inventory.RemoveItem(slotIndex, 1);
     }
 }

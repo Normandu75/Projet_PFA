@@ -12,6 +12,7 @@ public class S_Camera_Controller : MonoBehaviour
 
     [Header("Player")]
     public Transform player;
+    private GrenadeThrow playerGrenade;
 
     [Header("Camera")]
     public Transform cam;
@@ -107,6 +108,7 @@ public class S_Camera_Controller : MonoBehaviour
 
         BlackScreen();
 
+        playerGrenade = player.GetComponent<GrenadeThrow>();
         Camera mainCamera = Camera.main;
         if (mainCamera != null)
             cameraBrain = mainCamera.GetComponent<CinemachineBrain>();
@@ -361,9 +363,11 @@ public class S_Camera_Controller : MonoBehaviour
         if (positionComposer == null)
             return;
 
-        // Zoom LT manette
+        // LT sert à la grenade lorsqu'elle est équipée.
+        bool grenadeEquipped = playerGrenade != null && playerGrenade.isActiveAndEnabled &&
+            playerGrenade.HasGrenadeEquipped;
         bool zoomGamepad = Gamepad.current != null
-            && Gamepad.current.leftTrigger.ReadValue() > 0.1f;
+            && !grenadeEquipped && Gamepad.current.leftTrigger.ReadValue() > 0.1f;
 
         // Zoom Z clavier
         bool zoomKeyboard = Keyboard.current != null
