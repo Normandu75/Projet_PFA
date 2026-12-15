@@ -77,6 +77,7 @@ public class RuntimeInventoryUI : MonoBehaviour
 
     private int selectedIndex = -1;
     private bool isOpen;
+    private S_Character_Controller playerWithOpenWheel;
 
     private const int SlotCount = 8;
 
@@ -119,6 +120,12 @@ public class RuntimeInventoryUI : MonoBehaviour
             InventoryManager.Instance.OnQuickSlotChanged -=
                 OnQuickSlotChanged;
         }
+    }
+
+    private void OnDisable()
+    {
+        if (isOpen)
+            CloseWheel();
     }
 
     private void Update()
@@ -1459,15 +1466,16 @@ public class RuntimeInventoryUI : MonoBehaviour
         // =========================================
         // BLOQUE LE JOUEUR
         // =========================================
-        if (S_Character_Controller.instance != null)
+        playerWithOpenWheel = S_Character_Controller.instance;
+        if (playerWithOpenWheel != null)
         {
-            S_Character_Controller.instance.canMove = false;
+            playerWithOpenWheel.InventoryWheelOpen = true;
 
             // Stoppe immédiatement le mouvement actuel
-            Rigidbody body = S_Character_Controller.instance.rigidBody;
+            Rigidbody body = playerWithOpenWheel.rigidBody;
             if (body != null && !body.isKinematic)
             {
-                body.linearVelocity = Vector3.zero;
+                body.linearVelocity = Vector3.up * body.linearVelocity.y;
             }
         }
 
@@ -1477,21 +1485,20 @@ public class RuntimeInventoryUI : MonoBehaviour
     {
         isOpen = false;
     
-        wheelRoot.SetActive(false);
+        if (wheelRoot != null)
+            wheelRoot.SetActive(false);
     
-        Cursor.visible = true;
+        if (isActiveAndEnabled)
+            Cursor.visible = true;
     
         selectedIndex = -1;
     
         // =========================================
         // REDONNE LE MOUVEMENT AU JOUEUR
         // =========================================
-        if (S_Character_Controller.instance != null)
-        {
-            S_Character_Controller.instance.canMove =
-                S_Camera_Controller.instance == null ||
-                !S_Camera_Controller.instance.robotMode;
-        }
+        if (playerWithOpenWheel != null)
+            playerWithOpenWheel.InventoryWheelOpen = false;
+        playerWithOpenWheel = null;
     }
 
     private void HideWheel()

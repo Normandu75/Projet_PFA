@@ -20,6 +20,7 @@ public class Grenade : MonoBehaviour
     private readonly HashSet<EnemyAI> affectedEnemies = new();
     private MeshRenderer body;
     private Collider bodyCollider;
+    private Transform decoyTarget;
     private Light[] lights;
     private float? haloHeight;
 
@@ -27,6 +28,7 @@ public class Grenade : MonoBehaviour
     {
         body = GetComponentInChildren<MeshRenderer>(true);
         bodyCollider = body != null ? body.GetComponent<Collider>() : null;
+        decoyTarget = bodyCollider != null ? bodyCollider.transform : transform;
         lights = GetComponentsInChildren<Light>(true);
 
         Camera camera = Camera.main;
@@ -90,7 +92,7 @@ public class Grenade : MonoBehaviour
     private void Update()
     {
         Collider[] colliders = Physics.OverlapSphere(
-            transform.position,
+            decoyTarget.position,
             distractionRadius,
             enemyLayers,
             QueryTriggerInteraction.Collide
@@ -103,7 +105,7 @@ public class Grenade : MonoBehaviour
             if (enemy == null || !affectedEnemies.Add(enemy))
                 continue;
 
-            enemy.InvestigateDecoy(transform);
+            enemy.InvestigateDecoy(decoyTarget);
         }
     }
 
@@ -112,7 +114,7 @@ public class Grenade : MonoBehaviour
         foreach (EnemyAI enemy in affectedEnemies)
         {
             if (enemy != null)
-                enemy.StopInvestigatingDecoy(transform);
+                enemy.StopInvestigatingDecoy(decoyTarget);
         }
 
         affectedEnemies.Clear();

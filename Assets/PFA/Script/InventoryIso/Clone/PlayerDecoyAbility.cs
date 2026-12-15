@@ -11,6 +11,13 @@ public class PlayerDecoyAbility : MonoBehaviour
 
     public DecoyClone ActiveClone => activeClone;
 
+    private void Awake()
+    {
+        // Les anciens personnages de scène ont la capacité, mais pas le contrôleur du raccourci.
+        if (TryGetComponent<S_Character_Controller>(out _) && !TryGetComponent<QuickItemController>(out _))
+            gameObject.AddComponent<QuickItemController>();
+    }
+
     public bool ActivateClone()
     {
         if (TryGetComponent(out PlayerStealth stealth) && stealth.ControlsLocked)
@@ -42,6 +49,19 @@ public class PlayerDecoyAbility : MonoBehaviour
         }
 
         activeClone = clone;
+
+        Collider[] playerColliders = GetComponentsInChildren<Collider>();
+        foreach (Collider cloneCollider in clone.GetComponentsInChildren<Collider>())
+        {
+            if (!cloneCollider.enabled || cloneCollider.isTrigger)
+                continue;
+
+            foreach (Collider playerCollider in playerColliders)
+            {
+                if (playerCollider.enabled && !playerCollider.isTrigger)
+                    Physics.IgnoreCollision(cloneCollider, playerCollider);
+            }
+        }
 
         // Active le clone pendant sa durée de vie.
         clone.Activate(cloneDuration);

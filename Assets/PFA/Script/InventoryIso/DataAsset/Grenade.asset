@@ -21,4 +21,4 @@ MonoBehaviour:
   inventoryName: "Fumig\xE8nes."
   inventoryDescription: "Emet une lumi\xE8re forte."
   inventoryAction: Objet
-  grenadePrefab: {fileID: 0}
+  grenadePrefab: {fileID: 1065007385507978923, guid: 40d9d53b2d7e7224f8d8a592236b100b, type: 3}

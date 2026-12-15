@@ -13,6 +13,7 @@ GameObject:
   - component: {fileID: 2860558928600346724}
   - component: {fileID: 5696857158882968087}
   - component: {fileID: 7748178492853150599}
+  - component: {fileID: 4721950842645338112}
   m_Layer: 0
   m_Name: Porte
   m_TagString: Door
@@ -125,3 +126,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e8328f8f29c32104b9e14575448d24ae, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TriggerDoor
+--- !u!114 &4721950842645338112
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8508478971833331995}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6b6d376d38504f4fbc03637386baa11e, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::S_Enemy_Door_Blocker
