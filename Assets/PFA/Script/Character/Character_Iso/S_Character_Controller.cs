@@ -83,6 +83,7 @@ public class S_Character_Controller : MonoBehaviour
     private int allyLayer = -1;
     private S_Animation characterAnimation;
     private S_Procedural_Character_Animation proceduralAnimation;
+    private GrenadeThrow grenade;
     private bool gamepadCrouch;
     private float movementYaw;
     private S_Pushable_Crate touchingCrate;
@@ -101,8 +102,10 @@ public class S_Character_Controller : MonoBehaviour
     public Vector3 PushSurfaceNormal => pushSurfaceNormal;
     private PlayerStealth stealth;
     internal bool InventoryWheelOpen { get; set; }
-    internal bool AllowsMovement =>
+    internal bool AcceptsGameplayInput =>
         canMove && !InventoryWheelOpen && (stealth == null || !stealth.ControlsLocked);
+    internal bool AllowsMovement => AcceptsGameplayInput && !IsAimingGrenade;
+    private bool IsAimingGrenade => grenade != null && grenade.IsAiming;
 
     public Vector3 MovementDirection
     {
@@ -142,6 +145,7 @@ public class S_Character_Controller : MonoBehaviour
         target = GameObject.Find("See_Thrg_Wall");
         characterAnimation = GetComponentInChildren<S_Animation>(true);
         proceduralAnimation = GetComponent<S_Procedural_Character_Animation>();
+        grenade = GetComponent<GrenadeThrow>();
         stealth = GetComponent<PlayerStealth>();
     }
 
@@ -302,14 +306,23 @@ public class S_Character_Controller : MonoBehaviour
             return;
         }
 
+        if (!AllowsMovement || cam == null)
+        {
+            if (IsAimingGrenade || UsesProceduralAnimation)
+            {
+                PushedCrate = null;
+                PlanarSpeed = 0f;
+                TurnTime = TurnDuration;
+                SetPlanarVelocity(Vector3.zero);
+            }
+            return;
+        }
+
         if (UsesProceduralAnimation)
         {
             MoveProcedurally();
             return;
         }
-
-        if (!AllowsMovement || cam == null)
-            return;
 
         Vector3 cameraForward = cam.transform.forward;
         Vector3 cameraRight = cam.transform.right;
@@ -349,13 +362,6 @@ public class S_Character_Controller : MonoBehaviour
     {
         float dt = Time.fixedDeltaTime;
         PushedCrate = null;
-        if (!AllowsMovement || cam == null)
-        {
-            PlanarSpeed = 0f;
-            TurnTime = TurnDuration;
-            SetPlanarVelocity(Vector3.zero);
-            return;
-        }
 
         Vector3 recoil = proceduralAnimation.RecoilVelocity;
         bool recoiling = recoil.sqrMagnitude > 0.001f;

@@ -24,9 +24,6 @@ public class GrenadeThrow : MonoBehaviour
     [SerializeField, Range(0f, 1f)] private float triggerDeadzone = 0.2f;
 
     private S_Character_Controller character;
-    private Gamepad previousGamepad;
-    private bool wasTriggerHeld;
-    private bool throwOnTriggerRelease;
     private float currentThrowForce;
     private bool isAiming;
     private InventoryItem chargedItem;
@@ -44,14 +41,6 @@ public class GrenadeThrow : MonoBehaviour
 
     private void Update()
     {
-        Gamepad gamepad = Gamepad.current;
-        bool sameGamepad = gamepad != null && gamepad == previousGamepad;
-        bool triggerHeld = gamepad != null && gamepad.leftTrigger.ReadValue() > triggerDeadzone;
-        bool triggerPressed = triggerHeld && (!sameGamepad || !wasTriggerHeld);
-        bool triggerReleased = sameGamepad && wasTriggerHeld && !triggerHeld;
-        previousGamepad = gamepad;
-        wasTriggerHeld = triggerHeld;
-
         InventoryManager inventory = InventoryManager.Instance;
         InventoryItem item = GetEquippedGrenade(inventory);
         if (item == null || !CanAim())
@@ -68,36 +57,32 @@ public class GrenadeThrow : MonoBehaviour
             chargedSlot = slotIndex;
         }
 
-        if (triggerPressed)
-            throwOnTriggerRelease = true;
-        bool releaseThrow = triggerReleased && throwOnTriggerRelease && isAiming;
-        if (!triggerHeld)
-            throwOnTriggerRelease = false;
-
+        Gamepad gamepad = Gamepad.current;
         Keyboard keyboard = Keyboard.current;
-        bool aimHeld = triggerHeld || (keyboard != null && keyboard.hKey.isPressed);
-        bool throwPressed = (gamepad != null && gamepad.rightTrigger.wasPressedThisFrame) ||
-            (keyboard != null && keyboard.jKey.wasPressedThisFrame);
-
-        if (aimHeld)
-            currentThrowForce = Mathf.MoveTowards(currentThrowForce, maxThrowForce, chargeSpeed * Time.deltaTime);
-
-        if ((releaseThrow || (aimHeld && throwPressed)) && TryThrowGrenade(inventory, slotIndex, item))
+        bool gamepadAiming = gamepad != null && gamepad.leftTrigger.ReadValue() > triggerDeadzone;
+        bool keyboardAiming = keyboard != null && keyboard.hKey.isPressed;
+        isAiming = gamepadAiming || keyboardAiming;
+        if (!isAiming)
         {
-            // Si RT a déjà lancé la grenade, relâcher LT ne consomme pas la suivante.
-            ResetThrow();
+            currentThrowForce = Mathf.MoveTowards(currentThrowForce, minThrowForce, dischargeSpeed * Time.deltaTime);
             return;
         }
 
-        isAiming = aimHeld;
-        if (!aimHeld)
-            currentThrowForce = Mathf.MoveTowards(currentThrowForce, minThrowForce, dischargeSpeed * Time.deltaTime);
+        currentThrowForce = Mathf.MoveTowards(currentThrowForce, maxThrowForce, chargeSpeed * Time.deltaTime);
+        bool throwPressed = (gamepadAiming && gamepad.rightTrigger.wasPressedThisFrame) ||
+            (keyboardAiming && keyboard.jKey.wasPressedThisFrame);
+        if (throwPressed && TryThrowGrenade(inventory, slotIndex, item))
+        {
+            currentThrowForce = minThrowForce;
+            if (!HasGrenadeEquipped)
+                ResetThrow();
+        }
     }
 
     private bool CanAim()
     {
         S_Camera_Controller cameraController = S_Camera_Controller.instance;
-        return (character == null || character.AllowsMovement) &&
+        return (character == null || character.AcceptsGameplayInput) &&
             (cameraController == null || !cameraController.robotMode) &&
             (PlayerStealth.Instance == null || !PlayerStealth.Instance.ControlsLocked);
     }
@@ -168,7 +153,6 @@ public class GrenadeThrow : MonoBehaviour
     private void ResetThrow()
     {
         isAiming = false;
-        throwOnTriggerRelease = false;
         chargedItem = null;
         chargedSlot = -1;
         currentThrowForce = minThrowForce;
