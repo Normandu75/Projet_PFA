@@ -32,6 +32,29 @@ public sealed class S_Enemy_Door_Blocker : MonoBehaviour
 
     private void OnDisable() => activeDoors.Remove(this);
 
+    internal static bool Separates(Vector3 first, Vector3 second)
+    {
+        foreach (S_Enemy_Door_Blocker door in activeDoors)
+        {
+            if (door.panel == null || !door.panel.enabled)
+                continue;
+
+            Vector3 from = door.worldToPanel * (first - door.closedCenter);
+            Vector3 to = door.worldToPanel * (second - door.closedCenter);
+            float startSide = from[door.depthAxis];
+            float endSide = to[door.depthAxis];
+            if ((startSide < 0f) == (endSide < 0f))
+                continue;
+
+            float crossing = startSide / (startSide - endSide);
+            Vector3 point = from + (to - from) * crossing;
+            if (new Bounds(Vector3.zero, door.closedSize).Contains(point))
+                return true;
+        }
+
+        return false;
+    }
+
     internal static bool TryLimitStep(Vector3 start, Vector3 target, NavMeshAgent agent, out Vector3 position)
     {
         position = target;
