@@ -108,8 +108,8 @@ public class ClonePickUp : MonoBehaviour
         if (added && playerAnimation != null)
             playerAnimation.PlayPickup(transform.position);
 
-        if (added && pickupAudio != null)
-            pickupAudio.Play();
+        if (added && pickupAudio != null && pickupAudio.clip != null)
+            AudioSource.PlayClipAtPoint(pickupAudio.clip, transform.position, pickupAudio.volume);
 
         if (added && destroyAfterPickup)
         {

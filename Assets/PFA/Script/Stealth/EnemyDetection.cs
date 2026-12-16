@@ -27,6 +27,12 @@ public class EnemyDetection : MonoBehaviour
         }
     }
 
+    private void Awake()
+    {
+        if (detectionSound == null)
+            detectionSound = GetComponent<AudioSource>();
+    }
+
     private Transform FindPlayer()
     {
         if (player != null)
@@ -56,6 +62,32 @@ public class EnemyDetection : MonoBehaviour
     public bool HasLineOfSight(Vector3 point) =>
         !S_Physics_Extension.IsSightBlocked(EyePosition, point, obstacleMask);
 
+    public void NotifyPlayerDetected()
+    {
+        if (playerWasDetected)
+            return;
+
+        playerWasDetected = true;
+        if (detectionSound == null)
+        {
+            Debug.LogWarning($"EnemyDetection on {name} has no detection AudioSource assigned.", this);
+            return;
+        }
+
+        if (detectionSound.clip == null)
+        {
+            Debug.LogWarning($"EnemyDetection on {name} has no detection audio clip assigned.", detectionSound);
+            return;
+        }
+
+        detectionSound.Play();
+    }
+
+    public void NotifyPlayerLost()
+    {
+        playerWasDetected = false;
+    }
+
     public Vector3 GetPlayerSightPoint(Transform target)
     {
         PlayerStealth cover = PlayerCover;
@@ -75,11 +107,7 @@ public class EnemyDetection : MonoBehaviour
         if (!IsPointInCone(sightPoint) || !HasLineOfSight(sightPoint))
             return false;
 
-        if (!playerWasDetected)
-        {
-            detectionSound.Play();
-            playerWasDetected = true;
-        }
+        NotifyPlayerDetected();
 
         playerPosition = target.position;
         return true;

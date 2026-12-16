@@ -1236,7 +1236,10 @@ public class EnemyAI : MonoBehaviour
     {
         PlayerStealth cover = _detection.PlayerCover;
         if (player == null || (cover != null && cover.IsHidden))
+        {
+            _detection.NotifyPlayerLost();
             return 0f;
+        }
 
         bool crouched = cover != null && cover.IsCrouched;
         float radius = detectionRadius * (crouched ? crouchedDetectionRadius : 1f);
@@ -1246,8 +1249,12 @@ public class EnemyAI : MonoBehaviour
         if ((distance > radius && (!detectBeyondProximity || !inCone)) ||
             S_Enemy_Door_Blocker.Separates(transform.position, player.position) ||
             !_detection.HasLineOfSight(sightPoint))
+        {
+            _detection.NotifyPlayerLost();
             return 0f;
+        }
 
+        _detection.NotifyPlayerDetected();
         float distanceWeight = Mathf.Lerp(1.35f, 0.75f, Mathf.InverseLerp(0f, radius, distance));
         float postureWeight = crouched ? 0.7f : 1f;
         float directionWeight = inCone ? 1f : 0.75f;
@@ -1267,6 +1274,7 @@ public class EnemyAI : MonoBehaviour
 
         Transform player = _detection.Player;
         float playerExposure = GetPlayerExposure(player);
+
         bool illuminated = TryGetFlashlightOrigin(out Vector3 beamOrigin);
         float beamExposure = illuminated ? 1f / Mathf.Max(0.01f, flashlightDetectionTime) : 0f;
         float rate = Mathf.Max(playerExposure, beamExposure);
@@ -1326,6 +1334,7 @@ public class EnemyAI : MonoBehaviour
     private void ResetDetectionProgress()
     {
         detectionProgress = 0f;
+        _detection.NotifyPlayerLost();
         if (detectionProgressBar != null)
             detectionProgressBar.SetValueWithoutNotify(0f);
         if (detectionSliderCanvas != null)

@@ -563,13 +563,13 @@ AudioSource:
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 8300000, guid: dc82229c3352e88408c5a46f3a6d9332, type: 3}
   m_PlayOnAwake: 1
-  m_Volume: 1
+  m_Volume: 0.15
   m_Pitch: 1
-  Loop: 0
+  Loop: 1
   Mute: 0
   Spatialize: 0
   SpatializePostEffects: 0
-  Priority: 128
+  Priority: 200
   DopplerLevel: 1
   MinDistance: 1
   MaxDistance: 500
@@ -1760,7 +1760,7 @@ MonoBehaviour:
     - Character2
     - Character1
   - lines:
-    - "I.O : La porte est ferm\xE9."
+    - "I.O : La porte est ferm\xE9e."
     speakers:
     - Character1
   - lines:
@@ -1770,11 +1770,10 @@ MonoBehaviour:
     - Character1
     - Character1
   - lines:
-    - "I.O : J'entends un robot ennemi dans la pi\xE8ce \xE0 c\xF4ter."
+    - "I.O : J'entends un robot ennemi dans la pi\xE8ce \xE0 c\xF4t\xE9."
     - "I.O : R\xE9cup\xE8re la grenade leurre par terre avec A."
-    - "I.O : Equipe l\xE0 avec la roue d'inventaire en appuyant sur Y."
-    - "I.O : Vise avec LT quand la grenade est \xE9quip\xE9e. Et lance la grenade
-      avec RT."
+    - 'I.O : Equipe la depuis l''inventaire en appuyant sur Y.'
+    - "I.O : Vise avec LT quand la grenade est \xE9quip\xE9e. Et lance la avec RT."
     speakers:
     - Character1
     - Character1
@@ -1791,8 +1790,8 @@ MonoBehaviour:
     - Character1
   - lines:
     - 'I.O : Une batterie pour me recharger.'
-    - "I.O : Equipe l\xE0 avec l'inventaire Y. Puis utilise l\xE0 quand je suis pr\xEAt
-      de toi."
+    - "I.O : Equipe la depuis l'inventaire avec Y. Puis utilise la quand je suis
+      pr\xE8s de toi."
     speakers:
     - Character1
     - Character1
@@ -3154,13 +3153,13 @@ AudioSource:
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 8300000, guid: 2461bc0cbaa8106489613444bccf5cdc, type: 3}
   m_PlayOnAwake: 0
-  m_Volume: 1
+  m_Volume: 0.08
   m_Pitch: 1
   Loop: 0
   Mute: 0
   Spatialize: 0
   SpatializePostEffects: 0
-  Priority: 128
+  Priority: 256
   DopplerLevel: 1
   MinDistance: 1
   MaxDistance: 500
@@ -5676,133 +5675,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 2925162450150067784, guid: 81efc4816b63ed44c83ed31830f75c23, type: 3}
   m_PrefabInstance: {fileID: 268597515}
   m_PrefabAsset: {fileID: 0}
---- !u!1 &275351188
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 275351193}
-  - component: {fileID: 275351192}
-  - component: {fileID: 275351191}
-  - component: {fileID: 275351190}
-  - component: {fileID: 275351189}
-  m_Layer: 0
-  m_Name: BOX2
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &275351189
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 275351188}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 96e829b5b7bd51e44a9adc8fabccca2c, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Dialogue_Trigger
-  dialogue: {fileID: 82138332}
-  dialogueIndex: 2
---- !u!65 &275351190
-BoxCollider:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 275351188}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_IsTrigger: 1
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 3
-  m_Size: {x: 1, y: 1, z: 1}
-  m_Center: {x: 0, y: 0, z: 0}
---- !u!23 &275351191
-MeshRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 275351188}
-  m_Enabled: 0
-  m_CastShadows: 1
-  m_ReceiveShadows: 1
-  m_DynamicOccludee: 1
-  m_StaticShadowCaster: 0
-  m_MotionVectors: 1
-  m_LightProbeUsage: 1
-  m_ReflectionProbeUsage: 1
-  m_RayTracingMode: 2
-  m_RayTraceProcedural: 0
-  m_RayTracingAccelStructBuildFlagsOverride: 0
-  m_RayTracingAccelStructBuildFlags: 1
-  m_SmallMeshCulling: 1
-  m_ForceMeshLod: -1
-  m_MeshLodSelectionBias: 0
-  m_RenderingLayerMask: 1
-  m_RendererPriority: 0
-  m_Materials:
-  - {fileID: 2100000, guid: 31321ba15b8f8eb4c954353edc038b1d, type: 2}
-  m_StaticBatchInfo:
-    firstSubMesh: 0
-    subMeshCount: 0
-  m_StaticBatchRoot: {fileID: 0}
-  m_ProbeAnchor: {fileID: 0}
-  m_LightProbeVolumeOverride: {fileID: 0}
-  m_ScaleInLightmap: 1
-  m_ReceiveGI: 1
-  m_PreserveUVs: 0
-  m_IgnoreNormalsForChartDetection: 0
-  m_ImportantGI: 0
-  m_StitchLightmapSeams: 1
-  m_SelectedEditorRenderState: 3
-  m_MinimumChartSize: 4
-  m_AutoUVMaxDistance: 0.5
-  m_AutoUVMaxAngle: 89
-  m_LightmapParameters: {fileID: 0}
-  m_GlobalIlluminationMeshLod: 0
-  m_SortingLayerID: 0
-  m_SortingLayer: 0
-  m_SortingOrder: 0
-  m_MaskInteraction: 0
-  m_AdditionalVertexStreams: {fileID: 0}
---- !u!33 &275351192
-MeshFilter:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 275351188}
-  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
---- !u!4 &275351193
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 275351188}
-  serializedVersion: 2
-  m_LocalRotation: {x: -0, y: 0.709209, z: -0, w: 0.70499825}
-  m_LocalPosition: {x: 5.393879, y: -0.63924, z: 6.6812}
-  m_LocalScale: {x: 3.1291518, y: 1, z: 6.4959674}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 2082836432}
-  m_LocalEulerAnglesHint: {x: 0, y: 90.341, z: 0}
 --- !u!1001 &279243708
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -6133,7 +6005,7 @@ MonoBehaviour:
   amount: 1
   pickupPanel: {fileID: 1996094578}
   destroyAfterPickup: 1
-  pickupAudio: {fileID: 0}
+  pickupAudio: {fileID: 289608936}
 --- !u!65 &289608933
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -6716,7 +6588,7 @@ MonoBehaviour:
   amount: 1
   pickupPanel: {fileID: 1383462789}
   destroyAfterPickup: 1
-  pickupAudio: {fileID: 0}
+  pickupAudio: {fileID: 325039155}
 --- !u!65 &325039152
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -10602,7 +10474,7 @@ MonoBehaviour:
   amount: 1
   pickupPanel: {fileID: 1720779656}
   destroyAfterPickup: 1
-  pickupAudio: {fileID: 0}
+  pickupAudio: {fileID: 506444035}
 --- !u!65 &506444032
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -11593,7 +11465,7 @@ MonoBehaviour:
   amount: 1
   pickupPanel: {fileID: 532041259}
   destroyAfterPickup: 1
-  pickupAudio: {fileID: 0}
+  pickupAudio: {fileID: 572517063}
 --- !u!135 &572517059
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -12202,7 +12074,7 @@ MonoBehaviour:
   amount: 1
   pickupPanel: {fileID: 576084901}
   destroyAfterPickup: 1
-  pickupAudio: {fileID: 0}
+  pickupAudio: {fileID: 588341692}
 --- !u!135 &588341689
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -12251,7 +12123,7 @@ AudioSource:
   Mute: 0
   Spatialize: 0
   SpatializePostEffects: 0
-  Priority: 128
+  Priority: 256
   DopplerLevel: 1
   MinDistance: 1
   MaxDistance: 500
@@ -12770,7 +12642,7 @@ MonoBehaviour:
   amount: 1
   pickupPanel: {fileID: 1036165969}
   destroyAfterPickup: 1
-  pickupAudio: {fileID: 0}
+  pickupAudio: {fileID: 622246600}
 --- !u!65 &622246597
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -12933,7 +12805,7 @@ MonoBehaviour:
   amount: 1
   pickupPanel: {fileID: 2100747072}
   destroyAfterPickup: 1
-  pickupAudio: {fileID: 0}
+  pickupAudio: {fileID: 622439517}
 --- !u!135 &622439513
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -16204,7 +16076,7 @@ MonoBehaviour:
   amount: 1
   pickupPanel: {fileID: 1078771879}
   destroyAfterPickup: 1
-  pickupAudio: {fileID: 0}
+  pickupAudio: {fileID: 807508099}
 --- !u!65 &807508095
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -22269,6 +22141,10 @@ PrefabInstance:
       propertyPath: m_Layer
       value: 3
       objectReference: {fileID: 0}
+    - target: {fileID: 5008367349352519904, guid: 50223a41c90070a41b6b383b4e403f4e, type: 3}
+      propertyPath: detectionSound
+      value: 
+      objectReference: {fileID: 1992933042}
     - target: {fileID: 5056560012408767222, guid: 50223a41c90070a41b6b383b4e403f4e, type: 3}
       propertyPath: m_Layer
       value: 3
@@ -22722,7 +22598,7 @@ MonoBehaviour:
   amount: 1
   pickupPanel: {fileID: 518819487}
   destroyAfterPickup: 1
-  pickupAudio: {fileID: 0}
+  pickupAudio: {fileID: 1198146937}
 --- !u!135 &1198146934
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -26003,6 +25879,10 @@ PrefabInstance:
       propertyPath: m_Layer
       value: 3
       objectReference: {fileID: 0}
+    - target: {fileID: 5008367349352519904, guid: 50223a41c90070a41b6b383b4e403f4e, type: 3}
+      propertyPath: detectionSound
+      value: 
+      objectReference: {fileID: 2058612020}
     - target: {fileID: 5056560012408767222, guid: 50223a41c90070a41b6b383b4e403f4e, type: 3}
       propertyPath: m_Layer
       value: 3
@@ -26701,6 +26581,10 @@ PrefabInstance:
       propertyPath: m_Layer
       value: 3
       objectReference: {fileID: 0}
+    - target: {fileID: 5008367349352519904, guid: 50223a41c90070a41b6b383b4e403f4e, type: 3}
+      propertyPath: detectionSound
+      value: 
+      objectReference: {fileID: 144859842}
     - target: {fileID: 5056560012408767222, guid: 50223a41c90070a41b6b383b4e403f4e, type: 3}
       propertyPath: m_Layer
       value: 3
@@ -27549,7 +27433,7 @@ MonoBehaviour:
   amount: 1
   pickupPanel: {fileID: 1509908162}
   destroyAfterPickup: 1
-  pickupAudio: {fileID: 0}
+  pickupAudio: {fileID: 1465979841}
 --- !u!65 &1465979837
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -33886,7 +33770,7 @@ MonoBehaviour:
   amount: 1
   pickupPanel: {fileID: 1526418858}
   destroyAfterPickup: 1
-  pickupAudio: {fileID: 0}
+  pickupAudio: {fileID: 1924846951}
 --- !u!65 &1924846947
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -35271,13 +35155,13 @@ AudioSource:
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 8300000, guid: 2461bc0cbaa8106489613444bccf5cdc, type: 3}
   m_PlayOnAwake: 0
-  m_Volume: 1
+  m_Volume: 0.08
   m_Pitch: 1
   Loop: 0
   Mute: 0
   Spatialize: 0
   SpatializePostEffects: 0
-  Priority: 128
+  Priority: 256
   DopplerLevel: 1
   MinDistance: 1
   MaxDistance: 500
@@ -36507,13 +36391,13 @@ AudioSource:
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 8300000, guid: 2461bc0cbaa8106489613444bccf5cdc, type: 3}
   m_PlayOnAwake: 0
-  m_Volume: 1
+  m_Volume: 0.08
   m_Pitch: 1
   Loop: 0
   Mute: 0
   Spatialize: 0
   SpatializePostEffects: 0
-  Priority: 128
+  Priority: 256
   DopplerLevel: 1
   MinDistance: 1
   MaxDistance: 500
@@ -36740,7 +36624,6 @@ Transform:
   m_Children:
   - {fileID: 31115711}
   - {fileID: 1037874459}
-  - {fileID: 275351193}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2086317063

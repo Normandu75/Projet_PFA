@@ -98,12 +98,14 @@ public class HealthPickup : MonoBehaviour
             item,
             amount
         );
-         if (added && pickupAudio != null)
-            pickupAudio.Play();
+        if (added && pickupAudio != null && pickupAudio.clip != null)
+            AudioSource.PlayClipAtPoint(pickupAudio.clip, transform.position, pickupAudio.volume);
         if (added && playerAnimation != null)
             playerAnimation.PlayPickup(transform.position);
 
         if (added && destroyAfterPickup)
             Destroy(gameObject);
+
+            Debug.Log(pickupAudio);
     }
 }
