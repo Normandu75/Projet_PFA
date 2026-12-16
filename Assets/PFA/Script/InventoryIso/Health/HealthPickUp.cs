@@ -56,6 +56,7 @@ public class HealthPickup : MonoBehaviour
         }
            
         playerAnimation = other.GetComponentInParent<S_Procedural_Character_Animation>();
+        S_Field_Of_View.instance?.SetFlashlightToggleBlocked(this, true);
 
         if (pickupPanel != null)
         {
@@ -69,12 +70,16 @@ public class HealthPickup : MonoBehaviour
     private void OnTriggerExit(Collider other)
     {
         if (playerColliders.Remove(other) && playerColliders.Count == 0)
+        {
+            S_Field_Of_View.instance?.SetFlashlightToggleBlocked(this, false);
             HidePickupPanel();
+        }
     }
 
     private void OnDisable()
     {
         playerColliders.Clear();
+        S_Field_Of_View.instance?.SetFlashlightToggleBlocked(this, false);
         HidePickupPanel();
     }
 

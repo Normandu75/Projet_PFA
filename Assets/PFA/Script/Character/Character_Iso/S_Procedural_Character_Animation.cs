@@ -55,6 +55,7 @@ public sealed class S_Procedural_Character_Animation : MonoBehaviour
 
     public Vector3 RecoilVelocity =>
         hitDirection * (2.5f * (1f - Mathf.Clamp01(hitTime / 0.19f)));
+    public bool IsPickingUp => pickupTime < PickupDuration;
 
     private void Awake()
     {

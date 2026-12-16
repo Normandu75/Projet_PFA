@@ -33,6 +33,7 @@ public class Dialogue : MonoBehaviour
         if (!CanPlay(id)) return false;
         gameObject.SetActive(true);
         sequence = dialogues[id];
+        S_Field_Of_View.instance?.SetFlashlightToggleBlocked(this, true);
         previousScale = Time.timeScale;
         Time.timeScale = 0f;
         line = 0;
@@ -92,6 +93,7 @@ public class Dialogue : MonoBehaviour
         if (typing != null) StopCoroutine(typing);
         typing = null;
         sequence = null;
+        S_Field_Of_View.instance?.SetFlashlightToggleBlocked(this, false);
         Time.timeScale = previousScale;
         if (textComponent) textComponent.text = string.Empty;
     }

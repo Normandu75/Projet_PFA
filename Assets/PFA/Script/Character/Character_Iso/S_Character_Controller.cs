@@ -99,6 +99,8 @@ public class S_Character_Controller : MonoBehaviour
     public float PlanarSpeed { get; private set; }
     public float TurnTime { get; private set; } = TurnDuration;
     public S_Pushable_Crate PushedCrate { get; private set; }
+    public bool BlocksFlashlightToggle =>
+        PushedCrate != null || (proceduralAnimation != null && proceduralAnimation.IsPickingUp);
     public Vector3 PushSurfaceNormal => pushSurfaceNormal;
     private PlayerStealth stealth;
     internal bool InventoryWheelOpen { get; set; }

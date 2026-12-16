@@ -51,8 +51,13 @@ public class S_Field_Of_View : MonoBehaviour
 
     private readonly HashSet<EnemyAI> _visibleEnemies = new HashSet<EnemyAI>();
     private readonly HashSet<EnemyAI> _illuminatedEnemies = new HashSet<EnemyAI>();
+    private readonly HashSet<Object> flashlightToggleBlockers = new HashSet<Object>();
 
     private Coroutine detectionRoutine;
+    private bool IsFlashlightToggleBlocked =>
+        flashlightToggleBlockers.Count > 0 ||
+        (S_Character_Controller.instance != null &&
+         S_Character_Controller.instance.BlocksFlashlightToggle);
 
     private void Awake()
     {
@@ -94,7 +99,7 @@ public class S_Field_Of_View : MonoBehaviour
 
     private void Update()
     {
-        if (!useDedicatedFlashlightInput || flashlightSuppressed)
+        if (!useDedicatedFlashlightInput || flashlightSuppressed || IsFlashlightToggleBlocked)
             return;
 
         if ((Keyboard.current != null && Keyboard.current.lKey.wasPressedThisFrame) ||
@@ -243,6 +248,17 @@ public class S_Field_Of_View : MonoBehaviour
         SetFlashlightActive(isActive);
     }
 
+    public void SetFlashlightToggleBlocked(Object blocker, bool blocked)
+    {
+        if (blocker == null)
+            return;
+
+        if (blocked)
+            flashlightToggleBlockers.Add(blocker);
+        else
+            flashlightToggleBlockers.Remove(blocker);
+    }
+
     private void SetFlashlightActive(bool active)
     {
         isActive = active;
@@ -256,7 +272,8 @@ public class S_Field_Of_View : MonoBehaviour
 
     public void TriggerFlashLight()
     {
-        if (!isActiveAndEnabled || flashlightSuppressed || useDedicatedFlashlightInput || Gamepad.current == null)
+        if (!isActiveAndEnabled || flashlightSuppressed || IsFlashlightToggleBlocked ||
+            useDedicatedFlashlightInput || Gamepad.current == null)
             return;
 
         if (Gamepad.current.rightStickButton.wasPressedThisFrame)
